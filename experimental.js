@@ -506,3 +506,221 @@ if (typeof p5 === 'function') {
 } else {
   document.querySelector('#instructions').textContent = 'The sketch could not load. The response counts are listed below.';
 }
+
+// ---- Conclusions carousel ----
+// One conclusion is in focus at a time. A small grid of neutral dots, after
+// Generative Design P.2.1 (grids), rearranges to show that conclusion's number.
+// The dots are never linked to the answer marks or groups above: that would
+// show which answers go together, a cross-tab that needs approval first.
+const conclusionTabs = [...document.querySelectorAll('.conclusion-tabs [role="tab"]')];
+const conclusionPanels = conclusionTabs.map((tab) => document.getElementById(tab.getAttribute('aria-controls')));
+const dotsCaption = document.querySelector('#dots-caption');
+const carouselToggle = document.querySelector('#carousel-toggle');
+const carouselProgress = document.querySelector('.carousel-progress');
+// Plays by default, except with reduced motion. The viewer can always pause or play.
+const carousel = { index: 0, elapsed: 0, playing: !reducedMotion.matches, hovered: false, focused: false, changed: true };
+
+function setPlaying(playing) {
+  carousel.playing = playing;
+  carouselToggle.textContent = playing ? 'Pause' : 'Play';
+  carouselToggle.classList.toggle('paused', !playing);
+}
+carouselToggle.addEventListener('click', () => setPlaying(!carousel.playing));
+setPlaying(carousel.playing);
+const AUTO_SECONDS = 7;
+
+function selectConclusion(index, moveFocus = false) {
+  carousel.index = (index + conclusionTabs.length) % conclusionTabs.length;
+  conclusionTabs.forEach((tab, i) => {
+    const selected = i === carousel.index;
+    tab.setAttribute('aria-selected', selected);
+    tab.tabIndex = selected ? 0 : -1;
+    conclusionPanels[i].hidden = !selected;
+  });
+  dotsCaption.textContent = conclusionPanels[carousel.index].dataset.caption;
+  carousel.elapsed = 0;
+  carousel.changed = true;
+  if (moveFocus) conclusionTabs[carousel.index].focus();
+}
+
+// Choosing a conclusion restarts the countdown from there; it does not stop the carousel.
+conclusionTabs.forEach((tab, i) => tab.addEventListener('click', () => selectConclusion(i)));
+document.querySelector('.conclusion-tabs').addEventListener('keydown', (event) => {
+  const moves = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+  let next = null;
+  if (event.key in moves) next = carousel.index + moves[event.key];
+  if (event.key === 'Home') next = 0;
+  if (event.key === 'End') next = conclusionTabs.length - 1;
+  if (next === null) return;
+  event.preventDefault();
+  selectConclusion(next, true);
+});
+// Wait while the pointer rests on the dots or the text (someone is reading),
+// and while keyboard focus is on a conclusion or its tabs. A mouse click
+// leaves no keyboard focus ring, so it doesn't freeze the carousel.
+const carouselBody = document.querySelector('.carousel');
+carouselBody.addEventListener('pointerenter', () => { carousel.hovered = true; });
+carouselBody.addEventListener('pointerleave', () => { carousel.hovered = false; });
+conclusions.addEventListener('focusin', (event) => {
+  carousel.focused = event.target !== carouselToggle && event.target.matches(':focus-visible');
+});
+conclusions.addEventListener('focusout', () => { carousel.focused = false; });
+selectConclusion(0);
+
+if (typeof p5 === 'function') {
+  new p5((p) => {
+    const container = document.querySelector('#conclusion-dots');
+    const POOL = 85;
+    const dots = [];
+    let labels = [];
+    let rem = 16;
+    let clock = 0;
+    // Only draw while the dots are on screen, so the main canvas keeps its frame rate.
+    let onScreen = false;
+    new IntersectionObserver(([entry]) => { onScreen = entry.isIntersecting; }).observe(container);
+
+    // Each layout returns one target per dot: position, state and visibility.
+    // States: 'lit' (counted), 'dim' (the rest of the 26), 'silent' (did not reply).
+    function grid(count, columns, width, height) {
+      const rows = Math.ceil(count / columns);
+      const spacing = Math.min(width / (columns + 1), height / (rows + 1), 30);
+      const left = (width - spacing * (columns - 1)) / 2;
+      const top = (height - spacing * (rows - 1)) / 2;
+      return { spacing, at: (i) => [left + (i % columns) * spacing, top + Math.floor(i / columns) * spacing] };
+    }
+
+    function responseGrid(lit, width, height) {
+      const { spacing, at } = grid(26, 13, width, height);
+      return {
+        spacing,
+        labels: [],
+        targets: dots.map((dot, i) => i < 26 ? { pos: at(i), state: i < lit ? 'lit' : 'dim', shown: 1 } : { pos: at(25), state: 'dim', shown: 0 })
+      };
+    }
+
+    const layouts = [
+      // 1: 21 of 26 open to leaving, 5 said no.
+      (width, height) => responseGrid(21, width, height),
+      // 2: one row of 26 slots per channel, filled to its count.
+      (width, height) => {
+        const rows = [['NEWSLETTERS', 23], ['LISTINGS', 22], ['PRINT', 20]];
+        p.textSize(0.6875 * rem);
+        const labelWidth = Math.max(...rows.map(([label, count]) => p.textWidth(`${label} ${count}`))) + 10;
+        // On narrow screens each label sits on its own line above its row.
+        const stacked = labelWidth > width * 0.3;
+        const labelSpace = stacked ? 0 : labelWidth;
+        const spacing = Math.min((width - labelSpace - 6) / 25.5, height / 4, 22);
+        const left = labelSpace + spacing / 2 + (stacked ? 3 : 0);
+        const rowGap = stacked ? spacing + 1.5 * rem : spacing * 1.4;
+        const top = height / 2 - rowGap + (stacked ? 0.4 * rem : 0);
+        const targets = dots.map((dot, i) => {
+          const row = Math.floor(i / 26);
+          const slot = i % 26;
+          if (row > 2) return { pos: [left + 25 * spacing, top + 2 * rowGap], state: 'dim', shown: 0 };
+          return { pos: [left + slot * spacing, top + row * rowGap], state: slot < rows[row][1] ? 'lit' : 'dim', shown: 1 };
+        });
+        return { spacing, targets, labels: rows.map(([label, count], row) => [`${label} ${count}`, 0, top + row * rowGap - (stacked ? 0.85 * rem : 0)]) };
+      },
+      // 3: 15 of 26 never pay for ads.
+      (width, height) => responseGrid(15, width, height),
+      // 4: 85 asked, 26 replied, about 60 (59) stayed silent.
+      (width, height) => {
+        const { spacing, at } = grid(85, 17, width, height);
+        return { spacing, labels: [], targets: dots.map((dot, i) => ({ pos: at(i), state: i < 26 ? 'lit' : 'silent', shown: 1 })) };
+      }
+    ];
+
+    let layout = null;
+    function applyLayout(snap) {
+      layout = layouts[carousel.index](p.width, p.height);
+      labels = layout.labels;
+      const now = clock;
+      layout.targets.forEach((target, i) => {
+        const dot = dots[i];
+        dot.target = target;
+        // A wave from left to right, so the change reads as one movement.
+        dot.start = now + (snap ? 0 : (target.pos[0] / Math.max(p.width, 1)) * 0.45 + (i % 7) * 0.012);
+        if (snap) {
+          [dot.x, dot.y] = target.pos;
+          dot.shown = target.shown;
+        }
+      });
+    }
+
+    p.setup = () => {
+      const root = getComputedStyle(document.documentElement);
+      rem = (parseFloat(root.fontSize) || 16) * (parseFloat(root.getPropertyValue('--text-scale')) || 1);
+      p.createCanvas(Math.max(container.clientWidth, 1), Math.max(container.clientHeight, 1)).parent(container);
+      p.pixelDensity(Math.min(window.devicePixelRatio, 2));
+      p.textFont('monospace');
+      p.noiseSeed(85);
+      for (let i = 0; i < POOL; i++) dots.push({ x: 0, y: 0, shown: 0, light: 0, seed: i * 7.3 });
+      applyLayout(true);
+    };
+
+    p.draw = () => {
+      const dt = Math.min(p.deltaTime / 1000, 0.05);
+      const still = reducedMotion.matches;
+      if (!still) clock += dt;
+
+      // Advance on its own while playing, unless the viewer is reading or using it.
+      const waiting = carousel.hovered || carousel.focused;
+      const running = !conclusions.hidden && carousel.playing && !waiting && !document.hidden;
+      if (running) {
+        carousel.elapsed += dt;
+        if (carousel.elapsed >= AUTO_SECONDS) selectConclusion(carousel.index + 1);
+      }
+      // The bar is empty when paused, and turns grey while it waits for the reader.
+      carouselProgress.firstElementChild.style.transform = `scaleX(${carousel.playing ? carousel.elapsed / AUTO_SECONDS : 0})`;
+      carouselProgress.classList.toggle('waiting', carousel.playing && waiting);
+
+      if (carousel.changed) {
+        carousel.changed = false;
+        applyLayout(still);
+      }
+      if (conclusions.hidden || !onScreen) return;
+
+      p.background('#111218');
+      const size = Math.max(4, Math.min(layout.spacing * 0.55, 11));
+      const ease = still ? 1 : 1 - Math.exp(-7 * dt);
+      for (const dot of dots) {
+        const { target } = dot;
+        if (clock >= dot.start || still) {
+          dot.x += (target.pos[0] - dot.x) * ease;
+          dot.y += (target.pos[1] - dot.y) * ease;
+          dot.shown += (target.shown - dot.shown) * ease;
+          dot.light += ((target.state === 'lit' ? 1 : 0) - dot.light) * ease;
+        }
+        if (dot.shown < 0.02) continue;
+        // A little noise drift, so the dots feel alive between changes.
+        const driftX = still ? 0 : (p.noise(dot.seed, clock * 0.3) - 0.5) * 2;
+        const driftY = still ? 0 : (p.noise(dot.seed + 40, clock * 0.3) - 0.5) * 2;
+        const x = dot.x + driftX;
+        const y = dot.y + driftY;
+        if (target.state === 'silent') {
+          p.noFill();
+          p.stroke(143, 138, 148, 150 * dot.shown);
+          p.strokeWeight(1);
+          p.circle(x, y, size * 0.85);
+          continue;
+        }
+        p.noStroke();
+        const ink = p.lerpColor(p.color(74, 72, 86), p.color(243, 237, 223), dot.light);
+        ink.setAlpha(255 * dot.shown);
+        p.fill(ink);
+        p.circle(x, y, size * (0.75 + 0.25 * dot.light));
+      }
+      p.noStroke();
+      p.fill(201, 195, 183);
+      p.textAlign(p.LEFT, p.CENTER);
+      p.textSize(0.6875 * rem);
+      for (const [text, x, y] of labels) p.text(text, x, y);
+    };
+
+    new ResizeObserver(() => {
+      if (!dots.length) return;
+      p.resizeCanvas(Math.max(container.clientWidth, 1), Math.max(container.clientHeight, 1));
+      applyLayout(true);
+    }).observe(container);
+  });
+}
