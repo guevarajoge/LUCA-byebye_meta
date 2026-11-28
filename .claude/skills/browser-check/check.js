@@ -18,8 +18,8 @@ const EXPECT = {
   quoteMustInclude: ['operating in [four countries]'],
   quoteMustNotMatch: /Belgium|Netherlands|Luxembourg|Finland/,
   framingStart: 'The challenge is not simply whether cultural organisations want to leave Meta',
-  silence: '85 organisations were asked. 26 responses came back. About 60 stayed silent, and silence is data too.',
-  conclusionsHeading: 'What the survey shows',
+  silence: 'One mark per response. 85 organisations were asked; 26 responses came back, about 60 stayed silent.',
+  conclusionsHeading: 'Conclusions',
   conclusions: [/21 of 26.*5 said no/, /23.*22.*20 of 26/, /15 of 26 responses never pay for ads/, /About 60 of the 85/],
   // Status text per channel button, in button order.
   channels: [

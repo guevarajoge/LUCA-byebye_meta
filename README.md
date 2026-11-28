@@ -61,7 +61,7 @@ In `leaving-together.html` and `docs/index.html`:
 
 - The question and the framing line at the top.
 - The platform counts (for example Instagram 25 · Facebook 23). They appear in the canvas labels in the JavaScript and in a hidden sentence for screen readers in the HTML. Change both.
-- The four conclusions under *What the survey shows*.
+- The four conclusions under *Conclusions*.
 - The non-response line (how many organisations were asked and how many replied).
 
 ### Handle survey data with care

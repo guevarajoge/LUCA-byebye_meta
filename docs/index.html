@@ -14,14 +14,21 @@
 <body>
   <main>
     <header>
-      <p class="context">LUCA School of Arts, Brussels · MIND Master · Studio Practice #3</p>
-      <a href="https://www.andreechapatte.com/work/bye-bye-meta.html">Bye Bye Meta</a>
+      <p class="context"><a href="https://www.andreechapatte.com/work/bye-bye-meta.html">Bye Bye Meta</a> · LUCA School of Arts, Brussels · MIND Master · Studio Practice #3</p>
       <h1>Would you<br>leave Meta?</h1>
       <p>If a reliable local alternative existed and other Brussels institutions moved there too, would you leave Facebook and Instagram?</p>
       <p class="framing">The challenge is not simply whether cultural organisations want to leave Meta, but what makes leaving possible.</p>
     </header>
     <div id="field" aria-hidden="true"></div>
+    <div class="key">
+      <p class="silence">One mark per response. 85 organisations were asked; 26 responses came back, about 60 stayed silent.</p>
+      <ul id="response-key"></ul>
+    </div>
     <p class="visually-hidden">Of the 26 responses, 25 use Instagram and 23 use Facebook. For a local alternative, 6 use Mastodon and 1 uses Bluesky.</p>
+    <div class="action">
+      <button id="hold" type="button" aria-pressed="false" aria-describedby="instructions" disabled>Make space elsewhere</button>
+      <span id="instructions">Press and hold to open the field and reveal the conclusions.</span>
+    </div>
     <div class="channels">
       <div class="channel-controls" role="group" aria-labelledby="channel-heading">
         <span id="channel-heading">Channels already in use</span>
@@ -29,12 +36,8 @@
       </div>
       <p id="channel-status" aria-live="polite"></p>
     </div>
-    <div class="action">
-      <button id="hold" type="button" aria-pressed="false" aria-describedby="instructions" disabled>Make space elsewhere</button>
-      <span id="instructions">Press and hold to open the field and reveal another response.</span>
-    </div>
     <section id="conclusions" aria-labelledby="conclusions-heading" hidden>
-      <h2 id="conclusions-heading">What the survey shows</h2>
+      <h2 id="conclusions-heading">Conclusions</h2>
       <ol>
         <li><strong>Leaving is conditional, not refused.</strong> 21 of 26 responses are open to leaving. 5 said no.</li>
         <li><strong>The alternatives already exist.</strong> Newsletters 23, cultural listings 22 and print 20 of 26.</li>
@@ -42,29 +45,24 @@
         <li><strong>Silence is also data.</strong> About 60 of the 85 organisations contacted did not reply.</li>
       </ol>
     </section>
-    <footer>
-      <div class="responses">
-        <p>One mark per survey response</p>
-        <ul id="response-key"></ul>
-        <p class="silence">85 organisations were asked. 26 responses came back. About 60 stayed silent, and silence is data too.</p>
+    <section class="quotes" aria-labelledby="quote-heading">
+      <h2 id="quote-heading">What would you lose or gain if Facebook and Instagram disappeared?</h2>
+      <div aria-live="polite" aria-atomic="true">
+        <blockquote id="quote"></blockquote>
+        <p id="quote-position" class="quote-position"></p>
       </div>
-      <figure>
-        <figcaption>What would you lose or gain if Facebook and Instagram disappeared?</figcaption>
-        <div class="quote-controls" role="group" aria-label="Browse survey responses">
-          <button id="previous-quote" type="button">Previous</button>
-          <button id="next-quote" type="button">Next</button>
-        </div>
-        <div aria-live="polite" aria-atomic="true">
-          <p id="quote-position" class="quote-position"></p>
-          <blockquote id="quote"></blockquote>
-        </div>
-      </figure>
+      <div class="quote-controls" role="group" aria-label="Browse survey responses">
+        <button id="previous-quote" type="button">Previous</button>
+        <button id="next-quote" type="button">Next</button>
+      </div>
+    </section>
+    <footer>
+      <nav class="versions" aria-label="Earlier versions">
+        You are viewing the latest version. Earlier versions: <a href="v0.6.0/">v0.6.0</a> <a href="v0.5.0/">v0.5.0</a> <a href="v0.4.0/">v0.4.0</a> <a href="v0.3.0/">v0.3.0</a> <a href="v0.2.2/">v0.2.2</a> <a href="v0.2.1/">v0.2.1</a>
+      </nav>
+      <p class="open-source"><strong>Why open source.</strong> Leaving a platform is easier when you don’t do it alone. The same goes for the tools: this piece runs on plain HTML, CSS and JavaScript, with no accounts, tracking or platform behind it. The code is free to reuse under the MIT license, so other sectors and cities can map who would leave with them. <a href="https://github.com/guevarajoge/LUCA-byebye_meta#make-your-own-version-with-different-data">Make your own version →</a></p>
+      <p class="credits"><strong>Made by Datalicious</strong>, a sub-group of the MIND Master class at LUCA School of Arts, Brussels, for Studio Practice #3, 2026: Keesha Agyei, Louka Van Der Taelen, Widad Anncoud, Aaliyah Nyanguile, Prassan Nopane and Jorge Guevara Larrotta.</p>
     </footer>
-    <nav class="versions" aria-label="Earlier versions">
-      You are viewing the latest version. Earlier versions: <a href="v0.5.0/">v0.5.0</a> <a href="v0.4.0/">v0.4.0</a> <a href="v0.3.0/">v0.3.0</a> <a href="v0.2.2/">v0.2.2</a> <a href="v0.2.1/">v0.2.1</a>
-    </nav>
-    <p class="open-source"><strong>Why open source.</strong> Leaving a platform is easier when you don’t do it alone. The same goes for the tools: this piece runs on plain HTML, CSS and JavaScript, with no accounts, tracking or platform behind it. The code is free to reuse under the MIT license, so other sectors and cities can map who would leave with them. <a href="https://github.com/guevarajoge/LUCA-byebye_meta#make-your-own-version-with-different-data">Make your own version →</a></p>
-    <p class="credits"><strong>Made by Datalicious</strong>, a sub-group of the MIND Master class at LUCA School of Arts, Brussels, for Studio Practice #3, 2026: Keesha Agyei, Louka Van Der Taelen, Widad Anncoud, Aaliyah Nyanguile, Prassan Nopane and Jorge Guevara Larrotta.</p>
     <noscript>This visualization requires JavaScript. <a href="./leaving-meta.html">Read the survey results.</a></noscript>
   </main>
 </body>
