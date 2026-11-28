@@ -12,17 +12,6 @@ const publicFiles = new Map([
   ['/leaving-together.js', ['leaving-together.js', 'text/javascript']],
   ['/experimental.html', ['experimental.html', 'text/html']],
   ['/experimental.js', ['experimental.js', 'text/javascript']],
-  ['/experimental/', ['experimental/index.html', 'text/html']],
-  ['/experimental/index.html', ['experimental/index.html', 'text/html']],
-  ['/experimental/sketch.css', ['experimental/sketch.css', 'text/css']],
-  ['/experimental/weather.html', ['experimental/weather.html', 'text/html']],
-  ['/experimental/weather.js', ['experimental/weather.js', 'text/javascript']],
-  ['/experimental/resonance.html', ['experimental/resonance.html', 'text/html']],
-  ['/experimental/resonance.js', ['experimental/resonance.js', 'text/javascript']],
-  ['/experimental/network.html', ['experimental/network.html', 'text/html']],
-  ['/experimental/network.js', ['experimental/network.js', 'text/javascript']],
-  // Local only and gitignored: anonymised per-response channel links for the network sketch.
-  ['/experimental/network-data.local.js', ['experimental/network-data.local.js', 'text/javascript']],
   ['/leaving-meta.html', ['leaving-meta.html', 'text/html']],
   ['/survey.html', ['survey.html', 'text/html']],
   ['/style.css', ['style.css', 'text/css']],
@@ -30,21 +19,54 @@ const publicFiles = new Map([
   ['/audience-share-counts.json', ['audience-share-counts.json', 'application/json']]
 ]);
 
+// The experimental/ folder is served as a whole, so new sketch files need no entry here.
+// The raw survey exports live in the project root and stay unreachable.
+const sketchDir = path.join(__dirname, 'experimental');
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' };
+
+// Live reload for experimental/: pages there get a tiny script that reloads them when a file in the folder changes.
+const listeners = new Set();
+const reloadScript = `<script>new EventSource('/__reload').onmessage = () => location.reload();</script>`;
+let reloadTimer;
+fs.watch(sketchDir, () => {
+  clearTimeout(reloadTimer);
+  reloadTimer = setTimeout(() => listeners.forEach((res) => res.write('data: reload\n\n')), 80);
+});
+
+function sketchEntry(url) {
+  if (!url.startsWith('/experimental/')) return null;
+  let file = path.normalize(path.join(__dirname, decodeURIComponent(url)));
+  if (url.endsWith('/')) file = path.join(file, 'index.html');
+  if (!file.startsWith(sketchDir + path.sep)) return null;
+  const type = types[path.extname(file)];
+  return type ? [path.relative(__dirname, file), type, true] : null;
+}
+
 http.createServer((request, response) => {
-  const entry = publicFiles.get(request.url.split('?')[0]);
+  const url = request.url.split('?')[0];
+  if (url === '/__reload') {
+    response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+    response.write('\n');
+    listeners.add(response);
+    request.on('close', () => listeners.delete(response));
+    return;
+  }
+
+  const entry = publicFiles.get(url) || sketchEntry(url);
   if (!entry) {
     response.writeHead(404).end('File not found');
     return;
   }
 
-  const [filename, contentType] = entry;
+  const [filename, contentType, live] = entry;
   fs.readFile(path.join(__dirname, filename), (error, content) => {
     if (error) {
-      response.writeHead(500).end('Could not read the project file');
+      response.writeHead(error.code === 'ENOENT' ? 404 : 500).end('Could not read the project file');
       return;
     }
-    response.writeHead(200, { 'Content-Type': `${contentType}; charset=utf-8` }).end(content);
+    if (live && contentType === 'text/html') content = content.toString().replace('</body>', `${reloadScript}\n</body>`);
+    response.writeHead(200, { 'Content-Type': `${contentType}; charset=utf-8`, 'Cache-Control': 'no-store' }).end(content);
   });
 }).listen(8080, 'localhost', () => {
-  process.stdout.write('Bye Bye Meta is running at http://localhost:8080\n');
+  process.stdout.write('Bye Bye Meta is running at http://localhost:8080 (live reload in /experimental/)\n');
 });
