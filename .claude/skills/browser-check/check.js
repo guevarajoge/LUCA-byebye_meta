@@ -92,7 +92,7 @@ async function checkPage(page, url, label, out) {
   check('mouse hold advances one quote', afterMouse === before % EXPECT.quotes + 1, `${before} → ${afterMouse}`);
   check('conclusions shown after hold', !(await page.$eval('#conclusions', (el) => el.hidden)));
   check('conclusions heading', (await text('#conclusions-heading')) === EXPECT.conclusionsHeading);
-  const conc = await page.$$eval('#conclusions li', (lis) => lis.map((li) => li.textContent));
+  const conc = await page.$$eval('#conclusions .conclusion', (lis) => lis.map((li) => li.textContent));
   check('conclusions match expected numbers', conc.length === EXPECT.conclusions.length && EXPECT.conclusions.every((re, i) => re.test(conc[i])));
   await wait(1200);
   check('quote stays after release', (await position()) === afterMouse);
