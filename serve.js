@@ -10,6 +10,8 @@ const publicFiles = new Map([
   ['/leaving-together.html', ['leaving-together.html', 'text/html']],
   ['/leaving-together.css', ['leaving-together.css', 'text/css']],
   ['/leaving-together.js', ['leaving-together.js', 'text/javascript']],
+  ['/experimental.html', ['experimental.html', 'text/html']],
+  ['/experimental.js', ['experimental.js', 'text/javascript']],
   ['/leaving-meta.html', ['leaving-meta.html', 'text/html']],
   ['/survey.html', ['survey.html', 'text/html']],
   ['/style.css', ['style.css', 'text/css']],
