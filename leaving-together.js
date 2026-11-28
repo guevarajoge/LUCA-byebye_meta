@@ -380,7 +380,7 @@ if (typeof p5 === 'function') {
 
       drawField(oldX, centerY, unit, '#645b78', 1, 'META', 'INSTAGRAM 25 · FACEBOOK 23');
       drawGrowth(nextX, centerY, unit);
-      drawField(nextX, centerY, unit, '#aee5d4', openness, 'LOCAL ALTERNATIVE', 'MASTODON 6 · BLUESKY 1');
+      drawField(nextX, centerY, unit, '#aee5d4', openness, 'A LOCAL ALTERNATIVE?', 'TODAY: MASTODON 6 · BLUESKY 1');
 
       // Fade the current route out before switching, and while the hold opens the field.
       if (shownChannel !== selectedChannel && routeVisibility < 0.02) shownChannel = selectedChannel;
