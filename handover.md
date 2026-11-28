@@ -23,7 +23,7 @@ Each completed hold advances one quote, which stays visible on release. Previous
 
 ## Where to pick up
 
-**Since 28 Nov (v0.8.0):** everything built on Experimental (Trails, Growing space, the canvas chips, the conclusions carousel) is now part of Leaving Together, the public piece. `experimental.html` still exists as it was at experimental-v0.2.0. Next step: a brief that reframes what "experimental" means (`/brief`); don't build on Experimental until then.
+**Since 28 Nov (v0.8.0):** everything built on Experimental (Trails, Growing space, the canvas chips, the conclusions carousel) is now part of Leaving Together, the public piece. `experimental.html` still exists as it was at experimental-v0.2.0. The brief for Experimental is done (see the 28 Nov experimental-v0.3.0 entry in PLAN.md): three rough sketches (Weather, Resonance, Network) in `experimental/`, local only. Open http://localhost:8080/experimental/ (restart `node serve.js` if it was running before). Next step: the user picks a direction to develop.
 
 Channel routes shipped in `v0.4.0`. Three buttons below the canvas show newsletters (23), cultural listings (22), and print (20) of 26 responses as one labeled line at a time, leaving the Meta field. Respondents could select multiple channels. The routes stay aggregate and separate from the individual marks. Next, review with viewers whether revealing the routes makes the hold gesture easier to interpret before expanding the scene. Since v0.5.0 the Newsletters route also says that all ten conditional respondents use newsletters (approved 28 Nov). Other cross-tabs still need approval.
 

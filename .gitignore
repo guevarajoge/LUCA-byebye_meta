@@ -20,3 +20,6 @@
 *.wav
 *.mp3
 *.zip
+
+# Per-response links for the local Experimental network sketch (no names, but still individual answers).
+/experimental/*.local.js

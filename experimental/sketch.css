@@ -1,0 +1,9 @@
+/* Shared, minimal chrome for the three Experimental sketches. The canvas carries the meaning. */
+html, body { margin: 0; height: 100%; overflow: hidden; background: #111218; color: #f3eddf; font: 15px/1.4 "Space Grotesk", Arial, sans-serif; }
+canvas { display: block; touch-action: none; }
+.tag { position: fixed; left: 18px; top: 14px; pointer-events: none; }
+.tag h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.tag p { margin: 2px 0 0; color: #8f8a94; font-size: 13px; }
+.nav { position: fixed; right: 18px; top: 14px; font-size: 13px; }
+.nav a { color: #8f8a94; margin-left: 10px; text-underline-offset: 0.25em; }
+.nav a[aria-current] { color: #ff9e78; }
