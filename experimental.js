@@ -414,11 +414,23 @@ if (typeof p5 === 'function') {
       p.circle(x, y, 4);
       p.textAlign(p.CENTER, p.CENTER);
       const small = p.width < 540;
-      p.textSize((small ? 0.75 : 0.875) * rem);
-      p.text(label, x, p.height - (small ? 2.125 : 2.375) * rem);
+      // Keep every line inside the canvas. On narrow screens the two fields sit
+      // close together, so a platform line wider than half the canvas is split
+      // in two (one platform per line) and the labels never overlap.
+      const place = (line, lineY) => {
+        const half = p.textWidth(line) / 2 + 6;
+        p.text(line, p.constrain(x, half, p.width - half), lineY);
+      };
       // Responses that use each platform, out of 26.
       p.textSize((small ? 0.6875 : 0.8125) * rem);
-      p.text(platforms, x, p.height - 1.125 * rem);
+      const lines = p.textWidth(platforms) > p.width * 0.45 ? platforms.split(' · ') : [platforms];
+      let lineY = p.height - 1.125 * rem;
+      for (const line of lines.reverse()) {
+        place(line, lineY);
+        lineY -= rem;
+      }
+      p.textSize((small ? 0.75 : 0.875) * rem);
+      place(label, lineY - (small ? 0 : 0.25) * rem);
     }
 
     function drawRoute(originX, originY, channel, visibility) {
