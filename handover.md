@@ -1,6 +1,6 @@
 # Bye Bye Meta handover
 
-Updated 2026-11-28. Read this file and [PLAN.md](PLAN.md) before starting work. The plan records the project's decisions and experiments. Its older entries contain commit IDs from before a history rewrite, so use Git tags to locate versions.
+Updated 2026-11-29. Read this file and [PLAN.md](PLAN.md) before starting work. The plan records the project's decisions and experiments. Its older entries contain commit IDs from before a history rewrite, so use Git tags to locate versions.
 
 ## Project
 
@@ -19,13 +19,20 @@ Bye Bye Meta is a LUCA Brussels Master's project about how Brussels cultural ins
 
 Leaving Together shows 26 anonymous marks, one per response to the hypothetical question about leaving Meta if a reliable local alternative existed and other Brussels institutions moved there too. The four responses are 7 yes, 10 maybe if enough others did, 4 already looking into it, and 5 no. Holding **Make space elsewhere** opens the second gathering point. The ten conditional responses stretch between the centers. This is a visual interpretation of the answers, without a numerical threshold or a prediction of who would move.
 
-Each completed hold advances one quote, which stays visible on release. Previous and Next cycle through 13 nonblank, permission-cleared answers to a separate open-ended question. Institution names were bracketed in two answers. The page uses Space Grotesk and IBM Plex Serif. Desktop, narrow layouts, and mouse, keyboard, and simulated touch were previously tested in Chrome.
+A hold reveals the four conclusions. Below the canvas, the channel routes show newsletters, listings and print one at a time. The page ends with an invitation to **If we left together**, which shows the Resonance walk and carries the 13 nonblank, permission-cleared answers to a separate open-ended question. Each quote is cut to one approved sentence, and the bracketed redactions (institution names in two answers, "[four countries]" in one) stay. Leaving Together uses Space Grotesk and IBM Plex Serif; the quotes on the second page are in IBM Plex Serif italic. The browser check covers desktop, a narrow layout, and mouse, keyboard and simulated touch input in Chrome.
 
 ## Where to pick up
 
-**Since 28 Nov (v0.8.0):** everything built on Experimental (Trails, Growing space, the canvas chips, the conclusions carousel) is now part of Leaving Together, the public piece. `experimental.html` still exists as it was at experimental-v0.2.0. The brief for Experimental is done (see the 28 Nov experimental-v0.3.0 entry in PLAN.md): three rough sketches (Weather, Resonance, Network) in `experimental/`, local only. Open http://localhost:8080/experimental/ (restart `node serve.js` if it was running before). Since 29 Nov, **v0.10.0**: the piece has two pages with the same title navigation at the top: Leaving Together, which ends with an invitation, and **If we left together** (`if-we-left-together.html`, full screen). v0.9.0, with the sketch embedded in the page, is frozen at `docs/v0.9.0/`. Change Resonance in `experimental/resonance.js` first, then copy it unchanged to `resonance.js` and `docs/resonance.js`. Since 29 Nov (experimental-v0.4.0) the direction is **B · Resonance**: a walk from META through one stop per answer to a local alternative, with one loop and one hum per response; see the PLAN.md entries for experimental-v0.3.2 and v0.4.0. Iterate on it with the `sketch-mode` skill; use `/say-back` to have Claude confirm a request before changing anything.
+**Now (29 Nov, v0.11.0):** the piece has two pages with the same title navigation at the top. **Leaving Together** shows the marks, the hold, the channel routes and the conclusions, and ends with an invitation to **If we left together** (`if-we-left-together.html`, full screen, running `resonance.js`). The 13 quotes have moved out of Leaving Together into the second page: they appear along the Resonance walk and behind the loss and gain pole words, and a hidden list keeps all 13 available to screen readers. The `experimental-next` branch is merged (experimental-v0.6.0). Frozen copies run up to `docs/v0.10.0/`, and `docs/v0.11.0/` forwards to the main page.
 
-Channel routes shipped in `v0.4.0`. Three buttons below the canvas show newsletters (23), cultural listings (22), and print (20) of 26 responses as one labeled line at a time, leaving the Meta field. Respondents could select multiple channels. The routes stay aggregate and separate from the individual marks. Next, review with viewers whether revealing the routes makes the hold gesture easier to interpret before expanding the scene. Since v0.5.0 the Newsletters route also says that all ten conditional respondents use newsletters (approved 28 Nov). Other cross-tabs still need approval.
+**Resonance (B):** a walk from META through one stop per answer to a local alternative, with one loop and one hum per response. Holding at the alternative joins the 21 open responses into one band. Change it in `experimental/resonance.js` first, then copy it unchanged to `resonance.js` and `docs/resonance.js`. Iterate with the `sketch-mode` skill, and use `/say-back` to have Claude confirm a request first. Weather and Network stay as rough local sketches in `experimental/` (http://localhost:8080/experimental/).
+
+**Experimental:** since v0.8.0 everything built on `experimental.html` is part of the piece. That page is unchanged since experimental-v0.2.0, and what "experimental" means from now on is not yet defined, so ask before building on it.
+
+**Open:**
+- The parked to-dos below: the positioning statement, the remaining *Generative Design* credits, and the 2 December slide.
+- Review with viewers whether revealing the channel routes (newsletters 23, listings 22, print 20, since v0.4.0) makes the hold gesture easier to interpret.
+- Cross-tabs: only the newsletter one is approved (all ten conditional respondents use newsletters, 28 Nov). Ask before showing any other.
 
 ## Parked to-dos (28 Nov)
 
