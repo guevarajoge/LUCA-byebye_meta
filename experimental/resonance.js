@@ -62,6 +62,7 @@ const PARAMS = {
   detune: 40,       // cents of wobble when a loop is out of step
   introTime: 15,    // seconds for the opening funnel (click or any key skips it)
   cluster: 0.16,    // size of the opening cluster of 85, as a share of the smaller window side
+  splitKick: 0.8,   // how far past their places the two halves of the split spring (in ring slots)
   starHover: 12     // px: how close the pointer must come to a star to name it
 };
 const SPECS = {
@@ -70,7 +71,7 @@ const SPECS = {
   follow: [0.005, 0.2, 0.005], crowd: [0, 26, 1], sync: [0, 0.2, 0.005], spread: [0, 1, 0.01], band: [0.05, 0.6, 0.01],
   rainbow: [0, 1, 1], altBoost: [1, 3, 0.1], altWidth: [1, 3, 0.1], linkDist: [0.05, 1, 0.05], linkAlpha: [0, 255, 5],
   pointer: [6, 40, 1], volume: [0, 1, 0.05], base: [55, 330, 1], detune: [0, 200, 5],
-  introTime: [2, 20, 0.5], cluster: [0.05, 0.4, 0.01], starHover: [4, 30, 1]
+  introTime: [2, 20, 0.5], cluster: [0.05, 0.4, 0.01], starHover: [4, 30, 1], splitKick: [0, 3, 0.1]
 };
 
 let osc = [], tune = 0, tuneTarget = 0, metaC, altC, R, Ractive, panel, sky;
@@ -113,7 +114,7 @@ function setup() {
   let slot = 0;
   for (let d = 0; d < 25; d++) {
     const here = order.filter((oi, r) => (r < 25 ? r : twin) === d).map(oi => osc[oi]);
-    for (const o of here) { o.dot = d; o.c0 = dots[d]; o.slot = slot++; }
+    here.forEach((o, j) => { o.dot = d; o.c0 = dots[d]; o.slot = slot++; o.twin = d === twin ? (j ? 1 : -1) : 0; });
   }
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) intro = 1;
 }
@@ -352,12 +353,17 @@ function keyPressed() {
 // The opening funnel (once, about 15 s; click or any key skips; reduced motion skips it):
 // 0–15%   85 points appear in one cluster: every organisation asked.
 // 15–50%  60 drift out and dim into stars; 25 gather in a ring around Meta.
-// 50–62%  one dot of the ring splits in two (one organisation answered twice): 26.
-// 65–100% the 26 slide into Meta's centre and grow into its white loops.
+// 50–58%  the others dim; the one dot that will split swells and glows.
+// 58–66%  it splits in two (one organisation answered twice): 26, with a ring of light.
+// 72–100% the 26 slide into Meta's centre and grow into its white loops.
 function drawIntro() {
   const p = intro, ease = (a, b) => { const f = constrain((p - a) / (b - a), 0, 1); return f * f * (3 - 2 * f); };
   const k = min(width, height) * PARAMS.cluster, cx = width / 2, cy = height * 0.45;
-  const appear = ease(0, 0.15), out = ease(0.15, 0.5), split = ease(0.5, 0.62), grow = ease(0.65, 1);
+  const appear = ease(0, 0.15), out = ease(0.15, 0.5), grow = ease(0.72, 1);
+  // The split gets its own moment: the others dim while the one dot swells and glows, then it divides,
+  // the halves spring a little past their places, and a faint ring of light spreads from the spot.
+  const hush = ease(0.5, 0.58) * (1 - ease(0.66, 0.72)), split = ease(0.58, 0.66);
+  const spring = sin(split * PI) * PARAMS.splitKick;
   noStroke();
   for (const s of stars) {
     fill(220, 225, 240, appear * lerp(200, s.a, out));
@@ -365,13 +371,23 @@ function drawIntro() {
   }
   const ringR = Ractive * 0.9;
   for (const o of osc) {
-    const ang = lerp(o.dot / 25, o.slot / 26, split) * TWO_PI - HALF_PI;
+    const ang = (lerp(o.dot / 25, o.slot / 26, split) + o.twin * spring / 26) * TWO_PI - HALF_PI;
     o.ix = lerp(cx + o.c0[0] * k, metaC.x + cos(ang) * ringR, out);
     o.iy = lerp(cy + o.c0[1] * k, metaC.y + sin(ang) * ringR, out);
     o.grow = grow;
-    fill(232, 236, 242, appear * 230 * (1 - grow));
-    circle(lerp(o.ix, metaC.x, grow), lerp(o.iy, metaC.y, grow), 3.5);
+    const dx = lerp(o.ix, metaC.x, grow), dy = lerp(o.iy, metaC.y, grow);
+    const lit = o.twin ? 1 : 1 - 0.65 * hush, swell = o.twin ? 1 + 1.2 * hush * (1 - split) : 1;
+    if (o.twin && hush > 0) { fill(232, 236, 242, 60 * hush); circle(dx, dy, 22 * swell); }
+    fill(232, 236, 242, appear * 230 * lit * (1 - grow));
+    circle(dx, dy, 3.5 * swell);
     if (grow > 0) drawLoop(o);
+  }
+  // The ring of light from the split.
+  const flash = ease(0.58, 0.74);
+  if (flash > 0 && flash < 1) {
+    const a = (osc.find(o => o.twin).dot / 25) * TWO_PI - HALF_PI;
+    noFill(); stroke(232, 236, 242, 150 * (1 - flash)); strokeWeight(1);
+    circle(metaC.x + cos(a) * ringR, metaC.y + sin(a) * ringR, 8 + 60 * flash); noStroke();
   }
   // One short caption at a time, under Meta's place, so the funnel can be read without the page text.
   const y = metaC.y + Ractive + 24;
@@ -382,8 +398,8 @@ function drawIntro() {
     if (v > 0) { fill(230, 225, 215, 255 * v); text(width < NARROW ? s.split(' · ').join('\n') : s, width / 2, y); }
   };
   cap('85 organisations were asked', 0.02, 0.4);
-  cap('about 60 did not reply · each is a star', 0.36, 0.62);
-  cap('25 answered · one answered twice · 26 responses', 0.6, 1.06);
+  cap('about 60 did not reply · each is a star', 0.36, 0.54);
+  cap('25 answered · one answered twice · 26 responses', 0.5, 1.06);
   textSize(12); fill(143, 138, 148, 200); text('click or press a key to skip', width / 2, height - 30);
   if (p >= 1) for (const o of osc) o.grow = 1;
 }
