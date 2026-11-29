@@ -11,7 +11,9 @@
 // - Amber, sea-green, violet: the three ways of leaving (already looking, yes, maybe if enough others did).
 // - Three colours together: the local alternative, which doesn't exist yet.
 // - Star: one organisation that was asked and did not reply. 60 = 85 asked − 25 organisations that answered.
-//   Stars make no sound.
+//   Stars make no sound, and the light at the alternative never touches them.
+// - Light around the alternative: grows with how many of the 21 have arrived there. The space changes for
+//   those who answered; the silent stay as they were.
 // - Opening (funnel): 85 points = every organisation asked. 60 drift out to become stars, 25 gather at Meta.
 //   One of the 25, picked at random each time, splits in two (one organisation answered twice), giving 26.
 //   The random pick is on purpose: it must not show which two responses came from the same organisation.
@@ -63,6 +65,8 @@ const PARAMS = {
   introTime: 15,    // seconds for the opening funnel (click or any key skips it)
   cluster: 0.16,    // size of the opening cluster of 85, as a share of the smaller window side
   splitKick: 0.8,   // how far past their places the two halves of the split spring (in ring slots)
+  bloom: 0.5,       // how much the space brightens around the alternative as the 21 arrive (0 = off)
+  bloomSize: 0.55,  // size of that light, as a share of the window width
   starHover: 12     // px: how close the pointer must come to a star to name it
 };
 const SPECS = {
@@ -71,10 +75,12 @@ const SPECS = {
   follow: [0.005, 0.2, 0.005], crowd: [0, 26, 1], sync: [0, 0.2, 0.005], spread: [0, 1, 0.01], band: [0.05, 0.6, 0.01],
   rainbow: [0, 1, 1], altBoost: [1, 3, 0.1], altWidth: [1, 3, 0.1], linkDist: [0.05, 1, 0.05], linkAlpha: [0, 255, 5],
   pointer: [6, 40, 1], volume: [0, 1, 0.05], base: [55, 330, 1], detune: [0, 200, 5],
-  introTime: [2, 20, 0.5], cluster: [0.05, 0.4, 0.01], starHover: [4, 30, 1], splitKick: [0, 3, 0.1]
+  introTime: [2, 20, 0.5], cluster: [0.05, 0.4, 0.01], starHover: [4, 30, 1], splitKick: [0, 3, 0.1],
+  bloom: [0, 1, 0.05], bloomSize: [0.2, 1, 0.05]
 };
 
 let osc = [], tune = 0, tuneTarget = 0, metaC, altC, R, Ractive, panel, sky;
+let bloom = 0; // 0..1, follows how many of the 21 have arrived at the alternative
 let stars = [], hoverStar = null, intro = 0, introStart = null; // intro: 0..1 through the opening funnel, 1 = done
 let audio = null, muted = false, showFps = false;
 const NARROW = 700; // below this width only the stop under the pointer gets its name
@@ -141,7 +147,8 @@ function draw() {
     drawIntro();
     return;
   }
-  drawStars();
+  drawBloom();
+  drawStars(); // after the light, so the stars stay exactly as they were
 
   // Input: pointer position, or the arrow keys. Hold (mouse, touch or space) links the loops at the alternative.
   if ((mouseX > 0 || mouseY > 0) && !panel.over()) tuneTarget = constrain(mouseX / width, 0, 1);
@@ -158,6 +165,7 @@ function draw() {
   // "Maybe, if enough others did" stays at META until 11 others have left.
   const othersLeft = osc.filter(o => o.a.key !== 'maybe' && o.s > 0.1).length;
   const arrived = osc.filter(o => o.s > 0.97).length;
+  bloom = lerp(bloom, arrived / 21, min(1, 0.02 * deltaTime / 16.7));
   const t = frameCount * 0.01;
   for (const o of osc) {
     let target = 0;
@@ -348,6 +356,22 @@ function keyPressed() {
   if (key === 'm' || key === 'M') muted = !muted;
   else if (key === 'f' || key === 'F') showFps = !showFps;
   else if (key !== 'p' && key !== 'P') startAudio();
+}
+
+// As the 21 arrive at the alternative, the space around it slowly lights up in its three colours.
+// The stars are drawn on top, untouched: the ~60 who did not reply stay out of it.
+function drawBloom() {
+  if (bloom < 0.01 || !PARAMS.bloom) return;
+  const g = drawingContext, r = width * PARAMS.bloomSize * lerp(0.6, 1, bloom);
+  g.save(); g.globalCompositeOperation = 'lighter';
+  MIX.forEach((hex, i) => {
+    const a = -HALF_PI + i * TWO_PI / 3, x = altC.x + cos(a) * r * 0.12, y = altC.y + sin(a) * r * 0.12;
+    const c = color(hex), grd = g.createRadialGradient(x, y, 0, x, y, r);
+    grd.addColorStop(0, `rgba(${red(c)},${green(c)},${blue(c)},${0.16 * PARAMS.bloom * bloom})`);
+    grd.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, width, height);
+  });
+  g.restore();
 }
 
 // The opening funnel (once, about 15 s; click or any key skips; reduced motion skips it):
