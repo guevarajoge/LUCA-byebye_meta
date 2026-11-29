@@ -85,10 +85,21 @@ let stars = [], hoverStar = null, intro = 0, introStart = null; // intro: 0..1 t
 let audio = null, muted = false, showFps = false;
 const NARROW = 700; // below this width only the stop under the pointer gets its name
 
+// Embedded in Leaving Together (resonance.html?embed, inside an iframe): the page tells the sketch when its section
+// is on screen. The opening waits until then, and the sketch pauses (sound too) while it is scrolled away.
+const EMBED = new URLSearchParams(location.search).has('embed');
+let onScreen = !EMBED;
+window.addEventListener('message', (e) => {
+  if (e.origin !== location.origin || !EMBED) return;
+  onScreen = e.data === 'visible';
+  if (onScreen) { loop(); if (audio) audio.ac.resume(); } else { noLoop(); if (audio) audio.ac.suspend(); }
+});
+
 function setup() {
   createCanvas(windowWidth, windowHeight);
   metaC = createVector(0, 0); altC = createVector(0, 0);
-  panel = tunePanel(PARAMS, SPECS);
+  // The slider panel exists only on the Experimental page (tune-panel.js); the piece has none.
+  panel = typeof tunePanel === 'function' ? tunePanel(PARAMS, SPECS) : { over: () => false };
   // Sizes are evenly spaced so the lines can be counted: across all 26 at META,
   // and within each group at its own stop (a narrow band, so they read as a ribbon of parallel lines).
   let i = 0;
@@ -140,6 +151,7 @@ function draw() {
   if (!sky || sky.width !== width || sky.height !== height) makeSky();
   image(sky, 0, 0);
   layout();
+  if (!onScreen) return; // embedded and not yet scrolled into view: only the sky
 
   if (intro < 1) {
     if (introStart === null) introStart = millis();

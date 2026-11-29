@@ -82,6 +82,8 @@ async function checkPage(page, url, label, out) {
 
   // Mouse hold.
   const before = await position();
+  // Scroll the button into view first: the page is taller than one screen since v0.9.0.
+  await page.$eval('#hold', (el) => el.scrollIntoView({ block: 'center' }));
   const box = await (await page.$('#hold')).boundingBox();
   await page.mouse.move(box.x + 10, box.y + 10);
   await page.mouse.down();

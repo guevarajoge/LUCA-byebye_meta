@@ -724,3 +724,15 @@ if (typeof p5 === 'function') {
     }).observe(container);
   });
 }
+
+// If we left together: tell the Resonance frame when its section is on screen, so its opening starts there
+// and it pauses (sound too) while scrolled away.
+{
+  const frame = document.getElementById('together-frame');
+  if (frame) {
+    let visible = false;
+    const send = () => frame.contentWindow && frame.contentWindow.postMessage(visible ? 'visible' : 'hidden', location.origin);
+    new IntersectionObserver(([entry]) => { visible = entry.intersectionRatio >= 0.4; send(); }, { threshold: [0, 0.4] }).observe(frame);
+    frame.addEventListener('load', send);
+  }
+}
