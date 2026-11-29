@@ -12,6 +12,8 @@
 // - Three colours together: the local alternative, which doesn't exist yet.
 // - Star: one organisation that was asked and did not reply. 60 = 85 asked − 25 organisations that answered.
 //   Stars make no sound, and the light at the alternative never touches them.
+// - Possible losses / possible gains: the group's poster words, above Meta and above the alternative. Losses
+//   fade as you walk away; gains brighten with the light. Never tied to a figure or an answer group.
 // - Light around the alternative: grows with how many of the 21 have arrived there. The space changes for
 //   those who answered; the silent stay as they were.
 // - Opening (funnel): 85 points = every organisation asked. 60 drift out to become stars, 25 gather at Meta.
@@ -25,6 +27,9 @@ const ANSWERS = [
   { key: 'maybe', label: 'maybe, if enough others did', n: 10, col: '#a98bf5', stop: 0.75 },
   { key: 'no', label: 'no', n: 5, col: '#e8ecf2', stop: null }
 ];
+// The group's poster ("The Meta exit"): what leaving could cost and what it could bring. Words only, no counts.
+const LOSSES = ['audience & reach', 'ticket sales', 'contact with artists and partners', 'built online community'];
+const GAINS = ['more independence', 'more control over communication', 'less money/time spent on ads', 'a more ethical or transparent platform'];
 const STOPS = [0, 0.25, 0.5, 0.75, 1];
 const STOP_NAMES = ['META', 'already looking into it', 'yes', 'maybe, if enough others did', 'A LOCAL ALTERNATIVE?'];
 // META is an icy white. The three leaving groups sit apart on the colour wheel (amber, sea-green, violet),
@@ -67,6 +72,7 @@ const PARAMS = {
   splitKick: 0.8,   // how far past their places the two halves of the split spring (in ring slots)
   bloom: 0.5,       // how much the space brightens around the alternative as the 21 arrive (0 = off)
   bloomSize: 0.55,  // size of that light, as a share of the window width
+  poles: 0.7,       // brightness of the loss and gain words (0 = hidden)
   starHover: 12     // px: how close the pointer must come to a star to name it
 };
 const SPECS = {
@@ -76,7 +82,7 @@ const SPECS = {
   rainbow: [0, 1, 1], altBoost: [1, 3, 0.1], altWidth: [1, 3, 0.1], linkDist: [0.05, 1, 0.05], linkAlpha: [0, 255, 5],
   pointer: [6, 40, 1], volume: [0, 1, 0.05], base: [55, 330, 1], detune: [0, 200, 5],
   introTime: [2, 20, 0.5], cluster: [0.05, 0.4, 0.01], starHover: [4, 30, 1], splitKick: [0, 3, 0.1],
-  bloom: [0, 1, 0.05], bloomSize: [0.2, 1, 0.05]
+  bloom: [0, 1, 0.05], bloomSize: [0.2, 1, 0.05], poles: [0, 1, 0.05]
 };
 
 let osc = [], tune = 0, tuneTarget = 0, metaC, altC, R, Ractive, panel, sky;
@@ -122,7 +128,16 @@ function setup() {
     const here = order.filter((oi, r) => (r < 25 ? r : twin) === d).map(oi => osc[oi]);
     here.forEach((o, j) => { o.dot = d; o.c0 = dots[d]; o.slot = slot++; o.twin = d === twin ? (j ? 1 : -1) : 0; });
   }
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) intro = 1;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || seenOpening()) intro = 1;
+}
+
+// The opening plays on the first visit only; the browser remembers it (O replays it).
+const SEEN_KEY = 'resonance-opening-seen';
+function seenOpening() { try { return localStorage.getItem(SEEN_KEY) === '1'; } catch (e) { return false; } }
+function rememberOpening() { try { localStorage.setItem(SEEN_KEY, '1'); } catch (e) { /* private mode: plays again next time */ } }
+function replayIntro() {
+  intro = 0; introStart = null; tune = tuneTarget = 0;
+  for (const o of osc) { o.s = 0; o.grow = 0; }
 }
 
 // A random place in a unit disc, as [x, y]; scaled by PARAMS.cluster when drawn.
@@ -187,6 +202,7 @@ function draw() {
 
   for (const o of osc) drawLoop(o);
   if (holding) drawLinks();
+  drawPoles(way);
   drawTrack(way);
   drawStopLabels(way);
   drawStatus(arrived);
@@ -353,9 +369,36 @@ function sound() {
 function mousePressed() { if (!panel.over()) { if (intro < 1) skipIntro(); startAudio(); } }
 function keyPressed() {
   if (intro < 1 && key !== 'p' && key !== 'P') skipIntro();
+  else if (key === 'o' || key === 'O') { replayIntro(); return; }
   if (key === 'm' || key === 'M') muted = !muted;
   else if (key === 'f' || key === 'F') showFps = !showFps;
   else if (key !== 'p' && key !== 'P') startAudio();
+}
+
+// Two poles of words above the ends of the walk: what leaving could cost (above Meta) and what it could bring
+// (above the alternative). Losses fade as you walk away from Meta; gains brighten with the light.
+// On a narrow screen only the pole nearer the pointer shows, below the stop dots, one item per line.
+function drawPoles(way) {
+  if (!PARAMS.poles) return;
+  const narrow = width < NARROW;
+  const pole = (x, title, items, a) => {
+    if (a < 0.01) return;
+    const lines = narrow ? items : [items.slice(0, 2).join(' · '), items.slice(2).join(' · ')];
+    const lh = narrow ? 15 : 17;
+    // Above the figure; on a narrow screen below the stop dots, where there is room.
+    let y = narrow ? metaC.y + Ractive + 24 + 92 : metaC.y - Ractive - 16 - (lines.length + 1) * lh - 2;
+    textFont('Space Grotesk'); noStroke(); textAlign(CENTER, TOP);
+    const put = (s, size, col, alpha) => {
+      textSize(size); fill(red(col), green(col), blue(col), 255 * alpha);
+      const half = textWidth(s) / 2 + 12;
+      text(s, constrain(x, half, width - half), y);
+    };
+    put(title.toUpperCase(), 10, color(143, 138, 148), a); y += lh + 2;
+    for (const s of lines) { put(s, narrow ? 11 : 12, color(201, 195, 183), a); y += lh; }
+  };
+  const loss = PARAMS.poles * lerp(1, 0.25, way), gain = PARAMS.poles * lerp(0.15, 1, bloom);
+  if (!narrow || way < 0.5) pole(metaC.x, 'possible losses', LOSSES, loss);
+  if (!narrow || way >= 0.5) pole(altC.x, 'possible gains', GAINS, gain);
 }
 
 // As the 21 arrive at the alternative, the space around it slowly lights up in its three colours.
@@ -425,10 +468,10 @@ function drawIntro() {
   cap('about 60 did not reply · each is a star', 0.36, 0.54);
   cap('25 answered · one answered twice · 26 responses', 0.5, 1.06);
   textSize(12); fill(143, 138, 148, 200); text('click or press a key to skip', width / 2, height - 30);
-  if (p >= 1) for (const o of osc) o.grow = 1;
+  if (p >= 1) skipIntro();
 }
 
-function skipIntro() { intro = 1; for (const o of osc) o.grow = 1; }
+function skipIntro() { intro = 1; for (const o of osc) o.grow = 1; rememberOpening(); }
 
 // 60 dim stars for the organisations that did not reply: there, but silent. Hovering one names it.
 function drawStars() {
