@@ -100,6 +100,7 @@ const PARAMS = {
   base: 110,        // Hz; a loop hums at base × each of its two speeds
   detune: 40,       // cents of wobble when a loop is out of step
   introTime: 15,    // seconds for the opening funnel (click or any key skips it)
+  uiFadeTime: 3,    // seconds for the words and track to fade in after the opening
   cluster: 0.16,    // size of the opening cluster of 85, as a share of the smaller window side
   splitKick: 0.8,   // how far past their places the two halves of the split spring (in ring slots)
   bloom: 0.5,       // how much the space brightens around the alternative as the 21 arrive (0 = off)
@@ -116,12 +117,13 @@ const SPECS = {
   rainbow: [0, 1, 1], altBoost: [1, 3, 0.1], altWidth: [1, 3, 0.1], linkAlpha: [0, 255, 5],
   joinSpeed: [0.005, 0.1, 0.005], joinBand: [0.02, 0.6, 0.01], joinSwell: [0, 4, 0.1],
   pointer: [6, 40, 1], volume: [0, 1, 0.05], base: [55, 330, 1], detune: [0, 200, 5],
-  introTime: [2, 20, 0.5], cluster: [0.05, 0.4, 0.01], starHover: [4, 30, 1], splitKick: [0, 3, 0.1],
+  introTime: [2, 20, 0.5], uiFadeTime: [0, 8, 0.5], cluster: [0.05, 0.4, 0.01], starHover: [4, 30, 1], splitKick: [0, 3, 0.1],
   bloom: [0, 1, 0.05], bloomSize: [0.2, 1, 0.05], poles: [0, 1, 0.05], quotes: [0, 1, 0.05], quoteSpeed: [0.1, 1, 0.01]
 };
 
 let osc = [], tune = 0, tuneTarget = 0, metaC, altC, R, Ractive, panel, sky;
 let quoteNow = null, quoteFrom = 0, quoteFade = 0, poleHits = [], poleHover = null; // quotes along the walk
+let uiIn = 0; // 0..1: the words and track fading in after the opening
 let joined = 0; // 0..1: how far the 21 have drawn together while held at the alternative
 let bloom = 0; // 0..1, follows how many of the 21 have arrived at the alternative
 let stars = [], hoverStar = null, intro = 0, introStart = null; // intro: 0..1 through the opening funnel, 1 = done
@@ -170,14 +172,12 @@ function setup() {
     const here = order.filter((oi, r) => (r < 25 ? r : twin) === d).map(oi => osc[oi]);
     here.forEach((o, j) => { o.dot = d; o.c0 = dots[d]; o.slot = slot++; o.twin = d === twin ? (j ? 1 : -1) : 0; });
   }
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches || seenOpening()) intro = 1;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { intro = 1; uiIn = 1; }
 }
 
-// The opening plays on the first visit only; the browser remembers it (O replays it).
-const SEEN_KEY = 'resonance-opening-seen';
-function seenOpening() { try { return localStorage.getItem(SEEN_KEY) === '1'; } catch (e) { return false; } }
-function rememberOpening() { try { localStorage.setItem(SEEN_KEY, '1'); } catch (e) { /* private mode: plays again next time */ } }
+// The opening plays on every load (click or any key skips it); O replays it.
 function replayIntro() {
+  uiIn = 0;
   intro = 0; introStart = null; tune = tuneTarget = 0;
   for (const o of osc) { o.s = 0; o.grow = 0; }
 }
@@ -247,12 +247,16 @@ function draw() {
   const atAlt = way > 1 - PARAMS.reach && osc.some(o => o.s > 0.97);
   joined = lerp(joined, holding && atAlt ? 1 : 0, min(1, PARAMS.joinSpeed * deltaTime / 16.7));
   if (joined > 0.02) drawLinks();
+  // After the opening, the words and the track fade in slowly instead of appearing all at once.
+  uiIn = min(1, uiIn + deltaTime / (PARAMS.uiFadeTime * 1000));
+  drawingContext.globalAlpha = uiIn;
   drawPoles(way);
   drawQuote(way);
   drawTrack(way);
   drawStopLabels(way);
   drawStatus(arrived);
   drawStarLabel();
+  drawingContext.globalAlpha = 1;
   sound();
 }
 
@@ -451,10 +455,10 @@ function drawPoles(way) {
         if (over) poleHover = word;
         if (has) poleHits.push({ word, x: cx + ww / 2, y: y + lh / 2 });
         // A word with quotes behind it gets a faint dotted underline, brighter when pointed at.
-        fill(over ? color(243, 237, 223) : color(201, 195, 183)); drawingContext.globalAlpha = a;
+        fill(over ? color(243, 237, 223) : color(201, 195, 183)); drawingContext.globalAlpha = a * uiIn;
         text(word, cx, y);
         if (has) { fill(201, 195, 183, over ? 200 : 70); for (let d = 0; d < ww; d += 4) rect(cx + d, y + size + 2, 1.5, 1); }
-        drawingContext.globalAlpha = 1;
+        drawingContext.globalAlpha = uiIn;
         cx += ww;
         if (k < words.length - 1) { fill(201, 195, 183, 255 * a); textAlign(CENTER, TOP); text('·', cx + gap / 2, y); textAlign(LEFT, TOP); cx += gap; }
       });
@@ -558,18 +562,19 @@ function drawIntro() {
   const y = metaC.y + Ractive + 24;
   textFont('Space Grotesk'); textAlign(CENTER, TOP); textSize(15);
   const cap = (s, a, b) => {
-    const v = min(ease(a, a + 0.06), 1 - ease(b - 0.06, b));
+    const v = min(ease(a, a + 0.07), 1 - ease(b - 0.07, b)); // soft in and out, one caption at a time
     // On a narrow screen each part of the caption gets its own line.
     if (v > 0) { fill(230, 225, 215, 255 * v); text(width < NARROW ? s.split(' · ').join('\n') : s, width / 2, y); }
   };
-  cap('85 organisations were asked', 0.02, 0.4);
-  cap('about 60 did not reply · each is a star', 0.36, 0.54);
-  cap('25 answered · one answered twice · 26 responses', 0.5, 1.06);
-  textSize(12); fill(143, 138, 148, 200); text('click or press a key to skip', width / 2, height - 30);
+  // Each caption fades out fully before the next fades in, so they never overlap.
+  cap('85 organisations were asked', 0.02, 0.3);
+  cap('about 60 did not reply · each is a star', 0.31, 0.63);
+  cap('25 answered · one answered twice · 26 responses', 0.64, 0.9);
+  textSize(12); fill(143, 138, 148, 200 * ease(0, 0.05) * (1 - ease(0.92, 1))); text('click or press a key to skip', width / 2, height - 30);
   if (p >= 1) skipIntro();
 }
 
-function skipIntro() { intro = 1; for (const o of osc) o.grow = 1; rememberOpening(); }
+function skipIntro() { intro = 1; for (const o of osc) o.grow = 1; }
 
 // 60 dim stars for the organisations that did not reply: there, but silent. Hovering one names it.
 function drawStars() {
