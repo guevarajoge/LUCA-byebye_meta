@@ -60,7 +60,7 @@ const PARAMS = {
   volume: 0.5,      // click once to start the sound, M to mute
   base: 110,        // Hz; a loop hums at base × each of its two speeds
   detune: 40,       // cents of wobble when a loop is out of step
-  introTime: 9,     // seconds for the opening funnel (click or any key skips it)
+  introTime: 15,    // seconds for the opening funnel (click or any key skips it)
   cluster: 0.16,    // size of the opening cluster of 85, as a share of the smaller window side
   starHover: 12     // px: how close the pointer must come to a star to name it
 };
@@ -349,7 +349,7 @@ function keyPressed() {
   else if (key !== 'p' && key !== 'P') startAudio();
 }
 
-// The opening funnel (once, about 9 s; click or any key skips; reduced motion skips it):
+// The opening funnel (once, about 15 s; click or any key skips; reduced motion skips it):
 // 0–15%   85 points appear in one cluster: every organisation asked.
 // 15–50%  60 drift out and dim into stars; 25 gather in a ring around Meta.
 // 50–62%  one dot of the ring splits in two (one organisation answered twice): 26.

@@ -25,6 +25,8 @@ For fast, rough iteration on a sketch in `experimental/` (Resonance, Network, We
 
 When the user says "save this" (or similar): run the `experimental-check` skill (it fixes and reruns up to 3 times), then one commit and tag as a patch, `experimental-vX.Y.Z: <concrete change>`, with a one-line PLAN.md note. No need to ask before committing; never push unless the user says "push".
 
+**Quick save** for tuning-only changes (PARAMS values, timings, colours, wording; no new behaviour, input or data): skip `experimental-check` and commit and tag straight away with the PLAN.md note (user's decision, 29 Nov). Anything that changes behaviour, input or data still gets the full check. If unsure which it is, run the check.
+
 ## Leaving sketch mode
 
 Every few save points, and whenever the sketch starts to look finished, remind the user in one line: before it becomes the prototype, do the careful pass. That means cleaning up the code, running the full checks (counts, interaction with mouse, keyboard and touch, narrow viewport, frame rate on their machine, no console errors) and writing a proper PLAN.md entry. Then bump the minor version.
