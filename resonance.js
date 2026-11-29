@@ -18,7 +18,9 @@
 //   thin lines link them, the light grows and their hum swells. Let go and they drift apart again.
 // - Quotes: the 13 survey quotes, one approved sentence each, surface one at a time along the walk by their
 //   published tag (losses near Meta, loss and gain in the middle, gains near the alternative). Pole words with a
-//   dotted underline show the quotes behind them. Never tied to a figure or an answer group.
+//   dotted underline show the quotes behind them. Each quote carries a small LOSS / GAIN / LOSS AND GAIN tag, leans
+//   toward its pole (set left, right or centred) and lights up that pole's title. Never tied to a figure or an
+//   answer group: the link is to the loss and gain words, not to the stops.
 // - Light around the alternative: grows with how many of the 21 have arrived there. The space changes for
 //   those who answered; the silent stay as they were.
 // - Opening (funnel): 85 points = every organisation asked. 60 drift out to become stars, 25 gather at Meta.
@@ -58,8 +60,6 @@ const WORD_QUOTES = {
   'built online community': [7, 6], 'more independence': [10], 'more control over communication': [11],
   'less money/time spent on ads': [2], 'a more ethical or transparent platform': [12]
 };
-// Where each tag lives along the walk: losses near Meta, "loss and gain" in the middle, gains near the alternative.
-const QUOTE_ZONES = { loss: [0, 0.38], both: [0.38, 0.68], gain: [0.68, 1.01] };
 const STOPS = [0, 0.25, 0.5, 0.75, 1];
 const STOP_NAMES = ['META', 'already looking into it', 'yes', 'maybe, if enough others did', 'A LOCAL ALTERNATIVE?'];
 // META is an icy white. The three leaving groups sit apart on the colour wheel (amber, sea-green, violet),
@@ -109,7 +109,6 @@ const PARAMS = {
   bloomSize: 0.55,  // size of that light, as a share of the window width
   poles: 0.7,       // brightness of the loss and gain words (0 = hidden)
   quotes: 0.85,     // brightness of the quotes along the walk (0 = hidden)
-  quoteSpeed: 0.33, // seconds per word a quote stays (at least 6 s)
   starHover: 12     // px: how close the pointer must come to a star to name it
 };
 const SPECS = {
@@ -120,7 +119,7 @@ const SPECS = {
   joinSpeed: [0.005, 0.1, 0.005], joinBand: [0.02, 0.6, 0.01], joinSwell: [0, 4, 0.1],
   pointer: [6, 40, 1], volume: [0, 1, 0.05], base: [55, 330, 1], detune: [0, 200, 5],
   introTime: [2, 20, 0.5], uiFadeTime: [0, 8, 0.5], textScale: [0.8, 1.8, 0.05], cluster: [0.05, 0.4, 0.01], starHover: [4, 30, 1], splitKick: [0, 3, 0.1],
-  bloom: [0, 1, 0.05], bloomSize: [0.2, 1, 0.05], poles: [0, 1, 0.05], quotes: [0, 1, 0.05], quoteSpeed: [0.1, 1, 0.01]
+  bloom: [0, 1, 0.05], bloomSize: [0.2, 1, 0.05], poles: [0, 1, 0.05], quotes: [0, 1, 0.05],
 };
 
 let osc = [], tune = 0, tuneTarget = 0, metaC, altC, R, Ractive, panel, sky;
@@ -491,7 +490,10 @@ function drawPoles(way) {
     if (a < 0.01) return;
     textFont('Space Grotesk'); noStroke(); textAlign(LEFT, TOP);
     textSize(T(10)); const t = title.toUpperCase(), tw = textWidth(t);
-    fill(143, 138, 148, 255 * a); text(t, constrain(x - tw / 2, 12, width - tw - 12), y); y += lh + 2;
+    // The title lights up while a quote of its kind is showing ("loss and gain" lights both).
+    const lit = quoteNow && (quoteNow.tag === side || quoteNow.tag === 'both') ? quoteFade * uiIn : 0;
+    const tc = lerpColor(color(143, 138, 148), color(243, 237, 223), lit);
+    fill(red(tc), green(tc), blue(tc), 255 * max(a, 0.85 * lit)); text(t, constrain(x - tw / 2, 12, width - tw - 12), y); y += lh + 2;
     textSize(size);
     for (const words of lines) {
       // Words separated by a centred dot with a fixed gap (spaces at the ends of a string are not measured).
@@ -525,26 +527,20 @@ function drawPoles(way) {
 // Quotes along the walk: one at a time, from the tag that belongs where the pointer is (losses near Meta,
 // "loss and gain" in the middle, gains near the alternative). Pointing at a pole word shows the quote behind
 // it instead. Each stays long enough to read, then fades and the next one comes. Hidden while joining.
-const quoteOrder = { loss: 0, both: 0, gain: 0 };
+const WALK_QUOTES = ['loss', 'both', 'gain'].flatMap(t => QUOTES.filter(q => q.tag === t));
 function drawQuote(way) {
   if (!PARAMS.quotes) return;
-  const now = millis() / 1000, zone = Object.keys(QUOTE_ZONES).find(z => way >= QUOTE_ZONES[z][0] && way < QUOTE_ZONES[z][1]);
+  const now = millis() / 1000;
+  // The walk is cut into 13 stretches, one quote each, in tag order (7 loss near Meta, 4 loss and gain, 2 gain
+  // near the alternative): the quote under the pointer shows, and changes as soon as the pointer moves on.
   let want = null;
-  if (poleHover) { const ns = WORD_QUOTES[poleHover]; want = QUOTES[ns[floor(now / 6) % ns.length] - 1]; }
-  else if (joined < 0.3 && zone) {
-    const pool = QUOTES.filter(q => q.tag === zone);
-    want = pool[quoteOrder[zone] % pool.length];
-    // The walk's quote has been read long enough: move on to the next of this zone.
-    if (want === quoteNow && now - quoteFrom > max(6, want.text.split(' ').length * PARAMS.quoteSpeed)) {
-      quoteOrder[zone]++; want = pool[quoteOrder[zone] % pool.length];
-      if (want === quoteNow) quoteFrom = now; // only one in this zone: it simply stays
-    }
-  }
-  // Fade the old one out fully before the new one comes in.
+  if (poleHover) { const ns = WORD_QUOTES[poleHover]; want = QUOTES[ns[floor(now / 4) % ns.length] - 1]; }
+  else if (joined < 0.3) want = WALK_QUOTES[min(WALK_QUOTES.length - 1, floor(way * WALK_QUOTES.length))];
+  // A very quick fade, so the change feels immediate but does not flicker.
   if (want !== quoteNow) {
-    quoteFade = max(0, quoteFade - deltaTime / 400);
+    quoteFade = max(0, quoteFade - deltaTime / 120);
     if (quoteFade === 0) { quoteNow = want; quoteFrom = now; }
-  } else quoteFade = min(1, quoteFade + deltaTime / 700);
+  } else quoteFade = min(1, quoteFade + deltaTime / 200);
   if (!quoteNow || quoteFade < 0.01) return;
   // In the free band at the top centre, between the two poles; on a phone, under the page text.
   // On a wide screen it fits into the free gap between the loss and gain words (measured in drawPoles); if that gap is
@@ -556,8 +552,16 @@ function drawQuote(way) {
     w = min(380, right - left); x = (left + right) / 2 - w / 2; y = top + 30;
     if (w < 220) { w = min(380, width * 0.29); x = width / 2 - w / 2; y = max(L ? L.y1 : 0, G ? G.y1 : 0, top) + 16; }
   }
+  // A small tag says what kind of quote it is, in the pole titles' caps, and the quote leans toward its pole:
+  // loss quotes set to the left, gain quotes to the right, "loss and gain" centred. Never tied to a figure.
+  const lean = { loss: LEFT, gain: RIGHT, both: CENTER }[quoteNow.tag];
+  const tagText = { loss: 'LOSS', gain: 'GAIN', both: 'LOSS AND GAIN' }[quoteNow.tag];
+  const ax = lean === LEFT ? x : lean === RIGHT ? x + w : x + w / 2;
+  textFont('Space Grotesk'); textSize(T(10)); noStroke(); textAlign(lean, TOP);
+  fill(143, 138, 148, 255 * quoteFade * PARAMS.quotes); text(tagText, ax, y);
+  y += T(16);
   const size = T(quoteNow.text.length > 220 ? 11 : 14);
-  textFont('IBM Plex Serif'); textStyle(ITALIC); textSize(size); textLeading(size * 1.45); noStroke(); textAlign(CENTER, TOP);
+  textFont('IBM Plex Serif'); textStyle(ITALIC); textSize(size); textLeading(size * 1.45); textAlign(lean, TOP);
   fill(243, 237, 223, 255 * quoteFade * PARAMS.quotes);
   text('“' + quoteNow.text + '”', x, y, w);
   textStyle(NORMAL);
