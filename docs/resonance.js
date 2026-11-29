@@ -184,7 +184,8 @@ function draw() {
     if (o.a.stop !== null && way > o.a.stop - PARAMS.reach) target = o.a.stop;
     if (o.a.stop !== null && way > 1 - PARAMS.reach) target = 1;
     if (o.a.key === 'maybe' && othersLeft < PARAMS.crowd) target = 0;
-    o.s = lerp(o.s, target, PARAMS.follow * deltaTime / 16.7);
+    // Capped at 1: after a slow frame (busy machine, tab back from the background) a step must not overshoot.
+    o.s = lerp(o.s, target, min(1, PARAMS.follow * deltaTime / 16.7));
     if (abs(o.s - target) < 0.01) o.s = target;
     // In step at META; out of step on the way; back in step at the alternative once enough have arrived.
     const goal = (o.s > 0.97 && arrived >= PARAMS.crowd) || o.s < 0.03 ? t : t + (o.own - PI) * PARAMS.spread;
