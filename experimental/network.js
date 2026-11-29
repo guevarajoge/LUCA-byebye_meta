@@ -121,12 +121,37 @@ function draw() {
   textSize(12); textAlign(LEFT, CENTER); fill(143, 138, 148);
   text(hover ? `one response: ${ANSWERS[hover.a].label}` :
        `${loosened} of 26 loosened from Meta · grey ring: ~60 who did not answer` + (aggregate ? ' · AGGREGATE APPROXIMATION' : ''), 18, height - 22);
-  textAlign(RIGHT, CENTER);
-  let x = width - 18;
-  for (const k of ['no', 'maybe', 'yes', 'looking']) {
-    const s = `${ANSWERS[k].label} ${nodes.filter(n => n.a === k).length}`;
-    fill(ANSWERS[k].col); text(s, x, height - 22); x -= textWidth(s) + 18;
+  legend();
+}
+
+// Legend, top left: what a dot, a colour, a square and a line mean.
+function legend() {
+  const x = 18, lh = 18;
+  let y = 24;
+  textFont('Space Grotesk'); textAlign(LEFT, CENTER);
+  textSize(12); noStroke(); fill(201, 195, 183);
+  text('WOULD YOU LEAVE META? · one dot = one response', x, y); y += lh + 4;
+  const what = {
+    looking: 'leaves first',
+    yes: 'leaves next',
+    maybe: 'leaves once 11 others have',
+    no: 'stays'
+  };
+  textSize(11);
+  for (const k of ['looking', 'yes', 'maybe', 'no']) {
+    fill(ANSWERS[k].col); circle(x + 5, y, 10);
+    text(`${ANSWERS[k].label} · ${nodes.filter(n => n.a === k).length}`, x + 18, y);
+    fill(143, 138, 148); text(what[k], x + 220, y);
+    y += lh;
   }
+  y += 6;
+  fill('#5a5866'); square(x, y - 5, 10);
+  fill(143, 138, 148); text('channel they use · number = how many use it', x + 18, y); y += lh;
+  stroke(100, 91, 120, 200); strokeWeight(1.3); line(x, y, x + 10, y);
+  noStroke(); text('tie to Meta (Instagram, Facebook)', x + 18, y); y += lh;
+  stroke(201, 195, 183, 120); strokeWeight(0.7); line(x, y, x + 10, y);
+  noStroke(); text('tie to another channel', x + 18, y); y += lh + 6;
+  fill(201, 195, 183); text('hold the mouse or space to cut the ties to Meta · drag a dot or square', x, y);
 }
 
 function spring(n, h, rest, k, oneWay) {
