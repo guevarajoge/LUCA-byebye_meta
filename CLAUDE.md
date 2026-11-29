@@ -30,4 +30,6 @@ At the start of a session, read [handover.md](handover.md) for where work left o
 - Add one dated PLAN.md entry per release, covering its changes, not one per edit.
 - Keep PNGs, PDFs and other heavy files (images, video, audio, design files, archives) out of commits. `.gitignore` covers the common types. If the public site needs an asset, ask first.
 - Write commit subjects as `vX.Y.Z: <concrete change>`, for example `v0.3.0: Add navigation for 13 survey quotes`. Name what changed, not just "update" or "fixes". Add an annotated tag for the same version, with the subject text as its message. Bump the minor version for new features in the piece and the patch version for fixes, styling, tooling and docs.
-- Check `git status` first and keep any uncommitted work. Ask before committing, discarding, pushing or publishing.
+- Check `git status` first and keep any uncommitted work.
+- Experimental (`experimental/`): commit and tag save points without asking (user's decision, 29 Nov), after the `experimental-check` skill passes. Stage only the files you changed, since another chat may be working at the same time.
+- Ask before committing Leaving Together releases, discarding or publishing. Push only when the user says "push".

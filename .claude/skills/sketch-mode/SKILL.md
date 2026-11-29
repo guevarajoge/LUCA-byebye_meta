@@ -23,7 +23,7 @@ For fast, rough iteration on a sketch in `experimental/` (Resonance, Network, We
 
 ## Save points
 
-When the user says "save this" (or similar): one commit and tag as a patch, `experimental-v0.3.x: <concrete change>`, with a one-line PLAN.md note. Still no browser check.
+When the user says "save this" (or similar): run the `experimental-check` skill (it fixes and reruns up to 3 times), then one commit and tag as a patch, `experimental-vX.Y.Z: <concrete change>`, with a one-line PLAN.md note. No need to ask before committing; never push unless the user says "push".
 
 ## Leaving sketch mode
 
