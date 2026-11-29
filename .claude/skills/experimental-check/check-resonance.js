@@ -11,13 +11,15 @@ const ok = (cond, msg) => { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!
     headless: 'new', args: ['--autoplay-policy=no-user-gesture-required']
   });
   const errors = [];
-  const open = async (w, h, touch) => {
+  const open = async (w, h, touch, keepIntro, reduced) => {
     const page = await browser.newPage();
+    if (reduced) await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
     page.on('pageerror', e => errors.push(String(e)));
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
     await page.setViewport({ width: w, height: h, hasTouch: !!touch, isMobile: !!touch });
     await page.goto(url, { waitUntil: 'load' });
     await page.waitForFunction('typeof osc !== "undefined" && osc.length === 26 && metaC && metaC.x > 0');
+    if (!keepIntro) await page.evaluate(() => skipIntro());
     return page;
   };
   const state = (page) => page.evaluate(() => {
@@ -28,8 +30,32 @@ const ok = (cond, msg) => { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!
   const stopX = (s, v) => s.metaX + v * (s.altX - s.metaX);
   const all = (arr, v) => arr.every(x => Math.abs(x - v) < 0.03);
 
+  // 0. Opening funnel: 85 points -> 25 dots (+ 60 stars) -> one splits -> 26 loops.
+  let page = await open(1280, 800, false, true);
+  const dots = () => page.evaluate(() => ({ p: intro, n: new Set(osc.map(o => Math.round(o.ix) + ',' + Math.round(o.iy))).size, stars: stars.length }));
+  ok(await page.evaluate(() => intro < 1), 'opening plays on load');
+  await page.waitForFunction('intro > 0.3', { polling: 50 });
+  let d = await dots();
+  ok(d.stars === 60 && d.n === 25 && d.p < 0.5, `before the split: 60 stars and 25 dots (got ${d.stars} and ${d.n} at ${d.p.toFixed(2)})`);
+  await page.screenshot({ path: `${shots}/intro-ring.png` });
+  await page.waitForFunction('intro > 0.63', { polling: 50 });
+  d = await dots();
+  ok(d.n === 26, `after the split: 26 dots (got ${d.n} at ${d.p.toFixed(2)})`);
+  await page.waitForFunction('intro > 0.85', { polling: 50 });
+  await page.screenshot({ path: `${shots}/intro-grow.png` });
+  await page.mouse.click(640, 400);
+  ok(await page.evaluate(() => intro === 1 && osc.every(o => o.grow === 1)), 'click skips the opening');
+  await page.mouse.move(400, 300);
+  const sx = await page.evaluate(() => [stars[0].x * width, stars[0].y * height]);
+  await page.mouse.move(sx[0] + 3, sx[1] + 3); await sleep(300);
+  await page.screenshot({ path: `${shots}/star-hover.png` });
+  await page.close();
+  page = await open(1280, 800, false, true, true);
+  ok(await page.evaluate(() => intro === 1), 'reduced motion: no opening, end state shown');
+  await page.close();
+
   // 1. Desktop, mouse.
-  let page = await open(1280, 800);
+  page = await open(1280, 800);
   let s = await state(page);
   ok(s.by.looking.length === 4 && s.by.yes.length === 7 && s.by.maybe.length === 10 && s.by.no.length === 5,
     `counts 4/7/10/5 = 26 (got ${s.by.looking.length}/${s.by.yes.length}/${s.by.maybe.length}/${s.by.no.length})`);
@@ -76,7 +102,7 @@ const ok = (cond, msg) => { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!
   ok([...s.by.looking, ...s.by.yes].every(x => x > 0.97), 'keyboard alone reaches the alternative');
   await page.evaluate(() => { window.__links = 0; const f = drawLinks; window.drawLinks = () => { window.__links++; f(); }; });
   await page.keyboard.down('Space'); await sleep(800); await page.keyboard.up('Space');
-  ok(await page.evaluate(() => window.__links) > 10, 'space hold draws links');
+  ok(await page.evaluate(() => window.__links) > 2, 'space hold draws links'); // any frames: the count depends on machine load
   ok((await state(page)).audio, 'a key press starts the sound');
   await page.keyboard.press('m');
   ok((await state(page)).muted, 'M mutes');

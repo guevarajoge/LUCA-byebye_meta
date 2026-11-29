@@ -4,6 +4,17 @@
 // A loop is drawn by a pen moving left-right and up-down at two speeds (a pair from RATIOS); the hum uses the same
 // two speeds, so each stop has its own shape and its own sound. META is white (one sameness); leaving gives each
 // group its own colour; at the alternative the colours run across all the rings.
+//
+// Concept key: what each mark means.
+// - Loop (figure): one survey response, 26 in all. Its stop is its answer; nothing else about it is shown.
+// - White: Meta, where everyone starts. One colour, one sameness.
+// - Amber, sea-green, violet: the three ways of leaving (already looking, yes, maybe if enough others did).
+// - Three colours together: the local alternative, which doesn't exist yet.
+// - Star: one organisation that was asked and did not reply. 60 = 85 asked − 25 organisations that answered.
+//   Stars make no sound.
+// - Opening (funnel): 85 points = every organisation asked. 60 drift out to become stars, 25 gather at Meta.
+//   One of the 25, picked at random each time, splits in two (one organisation answered twice), giving 26.
+//   The random pick is on purpose: it must not show which two responses came from the same organisation.
 
 const ANSWERS = [
   // stop: where along the way (0 = META, 1 = the alternative) this group stops; null = stays at META.
@@ -48,17 +59,22 @@ const PARAMS = {
   pointer: 22,      // size of the moving pointer
   volume: 0.5,      // click once to start the sound, M to mute
   base: 110,        // Hz; a loop hums at base × each of its two speeds
-  detune: 40        // cents of wobble when a loop is out of step
+  detune: 40,       // cents of wobble when a loop is out of step
+  introTime: 9,     // seconds for the opening funnel (click or any key skips it)
+  cluster: 0.16,    // size of the opening cluster of 85, as a share of the smaller window side
+  starHover: 12     // px: how close the pointer must come to a star to name it
 };
 const SPECS = {
   points: [40, 400, 10], alpha: [10, 255, 5], lineWidth: [0.2, 3, 0.1], glow: [0, 1, 1], glowBlur: [0, 20, 1],
   size: [0.03, 0.2, 0.005], active: [0.1, 0.4, 0.01], dim: [0, 1, 0.05], reach: [0, 0.2, 0.01],
   follow: [0.005, 0.2, 0.005], crowd: [0, 26, 1], sync: [0, 0.2, 0.005], spread: [0, 1, 0.01], band: [0.05, 0.6, 0.01],
   rainbow: [0, 1, 1], altBoost: [1, 3, 0.1], altWidth: [1, 3, 0.1], linkDist: [0.05, 1, 0.05], linkAlpha: [0, 255, 5],
-  pointer: [6, 40, 1], volume: [0, 1, 0.05], base: [55, 330, 1], detune: [0, 200, 5]
+  pointer: [6, 40, 1], volume: [0, 1, 0.05], base: [55, 330, 1], detune: [0, 200, 5],
+  introTime: [2, 20, 0.5], cluster: [0.05, 0.4, 0.01], starHover: [4, 30, 1]
 };
 
 let osc = [], tune = 0, tuneTarget = 0, metaC, altC, R, Ractive, panel, sky;
+let stars = [], hoverStar = null, intro = 0, introStart = null; // intro: 0..1 through the opening funnel, 1 = done
 let audio = null, muted = false, showFps = false;
 const NARROW = 700; // below this width only the stop under the pointer gets its name
 
@@ -82,7 +98,28 @@ function setup() {
   const leavers = osc.filter(o => o.a.stop !== null);
   leavers.sort((p, q) => (p.kGroup - q.kGroup) || (p.a.n - q.a.n));
   leavers.forEach((o, r) => { o.rank = r / (leavers.length - 1); o.sAlt = 0.4 + 0.6 * o.rank; });
+
+  // 60 stars, the same sky every time. Positions are shares of the window, so they follow a resize.
+  // Each also has a starting place in the opening cluster.
+  randomSeed(7);
+  for (let i = 0; i < 60; i++) {
+    stars.push({ x: random(), y: random(0.9), a: random(40, 130), d: random(0.8, 2.2), c: clusterSpot() });
+  }
+  randomSeed();
+
+  // Opening funnel: 25 dots, one per organisation that answered. A random one carries two responses.
+  const order = shuffle([...osc.keys()]), twin = floor(random(25));
+  const dots = Array.from({ length: 25 }, () => clusterSpot());
+  let slot = 0;
+  for (let d = 0; d < 25; d++) {
+    const here = order.filter((oi, r) => (r < 25 ? r : twin) === d).map(oi => osc[oi]);
+    for (const o of here) { o.dot = d; o.c0 = dots[d]; o.slot = slot++; }
+  }
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) intro = 1;
 }
+
+// A random place in a unit disc, as [x, y]; scaled by PARAMS.cluster when drawn.
+function clusterSpot() { const a = random(TWO_PI), r = sqrt(random()); return [cos(a) * r, sin(a) * r]; }
 
 // Sizes and positions. The first and last stop sit far enough in that a large figure stays inside the window.
 function layout() {
@@ -97,11 +134,21 @@ function draw() {
   image(sky, 0, 0);
   layout();
 
+  if (intro < 1) {
+    if (introStart === null) introStart = millis();
+    intro = min(1, (millis() - introStart) / (PARAMS.introTime * 1000));
+    drawIntro();
+    return;
+  }
+  drawStars();
+
   // Input: pointer position, or the arrow keys. Hold (mouse, touch or space) links the loops at the alternative.
   if ((mouseX > 0 || mouseY > 0) && !panel.over()) tuneTarget = constrain(mouseX / width, 0, 1);
-  if (keyIsDown(RIGHT_ARROW)) tuneTarget = min(1, tuneTarget + 0.01);
-  if (keyIsDown(LEFT_ARROW)) tuneTarget = max(0, tuneTarget - 0.01);
-  tune = lerp(tune, tuneTarget, 0.05);
+  // Steps scale with frame time, so the keys move at the same speed on a slow machine.
+  const step = deltaTime / 16.7;
+  if (keyIsDown(RIGHT_ARROW)) tuneTarget = min(1, tuneTarget + 0.01 * step);
+  if (keyIsDown(LEFT_ARROW)) tuneTarget = max(0, tuneTarget - 0.01 * step);
+  tune = lerp(tune, tuneTarget, min(1, 0.05 * step));
   const holding = (mouseIsPressed && !panel.over()) || keyIsDown(' ');
   // How far along the path the pointer is: 0 at META's stop, 1 at the alternative's.
   const way = constrain(map(tune * width, metaC.x, altC.x, 0, 1), 0, 1);
@@ -134,6 +181,7 @@ function draw() {
   drawTrack(way);
   drawStopLabels(way);
   drawStatus(arrived);
+  drawStarLabel();
   sound();
 }
 
@@ -157,7 +205,9 @@ function drawLoop(o) {
   const big = constrain(map(o.focus, PARAMS.dim, 1, 0, 1), 0, 1);
   const sGroup = 1 - PARAMS.band + PARAMS.band * o.kGroup;
   const size = lerp(lerp(o.sMeta, sGroup, left), o.sAlt ?? 1, toAlt);
-  const r = lerp(R, Ractive, big) * size;
+  let r = lerp(R, Ractive, big) * size;
+  // Opening: the loop grows out of its dot (o.grow 0..1) while the dot slides into Meta's centre.
+  if (o.grow !== undefined && o.grow < 1) { c.set(lerp(o.ix, c.x, o.grow), lerp(o.iy, c.y, o.grow)); r *= o.grow; }
 
   // White at META; the group's colour once it leaves; at the alternative, a colour from the run across the rings.
   let ink = lerpColor(color(META_COL), color(o.a.col), left);
@@ -255,7 +305,7 @@ function drawStopLabels(way) {
 
 function drawStatus(arrived) {
   textFont('Space Grotesk'); textSize(12); noStroke(); fill(143, 138, 148); textAlign(LEFT, CENTER);
-  text(`${arrived} of 26 arrived · ~60 did not answer and make no sound`, 18, height - 22);
+  text(`${arrived} of 26 arrived · ~60 did not reply and make no sound`, 18, height - 22);
   if (showFps) { textAlign(RIGHT, CENTER); text(`${frameRate().toFixed(0)} fps`, width - 18, height - 22); }
   if (!audio) { textAlign(CENTER, CENTER); fill(201, 195, 183); text('click for sound', width / 2, metaC.y - Ractive - 28); }
 }
@@ -291,15 +341,82 @@ function sound() {
   });
 }
 
-function mousePressed() { if (!panel.over()) startAudio(); }
+function mousePressed() { if (!panel.over()) { if (intro < 1) skipIntro(); startAudio(); } }
 function keyPressed() {
+  if (intro < 1 && key !== 'p' && key !== 'P') skipIntro();
   if (key === 'm' || key === 'M') muted = !muted;
   else if (key === 'f' || key === 'F') showFps = !showFps;
   else if (key !== 'p' && key !== 'P') startAudio();
 }
 
-// Deep space, drawn once per window size: a dark gradient with two faint glows, and 59 dim stars
-// for the organisations that did not answer: there, but silent.
+// The opening funnel (once, about 9 s; click or any key skips; reduced motion skips it):
+// 0–15%   85 points appear in one cluster: every organisation asked.
+// 15–50%  60 drift out and dim into stars; 25 gather in a ring around Meta.
+// 50–62%  one dot of the ring splits in two (one organisation answered twice): 26.
+// 65–100% the 26 slide into Meta's centre and grow into its white loops.
+function drawIntro() {
+  const p = intro, ease = (a, b) => { const f = constrain((p - a) / (b - a), 0, 1); return f * f * (3 - 2 * f); };
+  const k = min(width, height) * PARAMS.cluster, cx = width / 2, cy = height * 0.45;
+  const appear = ease(0, 0.15), out = ease(0.15, 0.5), split = ease(0.5, 0.62), grow = ease(0.65, 1);
+  noStroke();
+  for (const s of stars) {
+    fill(220, 225, 240, appear * lerp(200, s.a, out));
+    circle(lerp(cx + s.c[0] * k, s.x * width, out), lerp(cy + s.c[1] * k, s.y * height, out), lerp(3.5, s.d, out));
+  }
+  const ringR = Ractive * 0.9;
+  for (const o of osc) {
+    const ang = lerp(o.dot / 25, o.slot / 26, split) * TWO_PI - HALF_PI;
+    o.ix = lerp(cx + o.c0[0] * k, metaC.x + cos(ang) * ringR, out);
+    o.iy = lerp(cy + o.c0[1] * k, metaC.y + sin(ang) * ringR, out);
+    o.grow = grow;
+    fill(232, 236, 242, appear * 230 * (1 - grow));
+    circle(lerp(o.ix, metaC.x, grow), lerp(o.iy, metaC.y, grow), 3.5);
+    if (grow > 0) drawLoop(o);
+  }
+  // One short caption at a time, under Meta's place, so the funnel can be read without the page text.
+  const y = metaC.y + Ractive + 24;
+  textFont('Space Grotesk'); textAlign(CENTER, TOP); textSize(15);
+  const cap = (s, a, b) => {
+    const v = min(ease(a, a + 0.06), 1 - ease(b - 0.06, b));
+    // On a narrow screen each part of the caption gets its own line.
+    if (v > 0) { fill(230, 225, 215, 255 * v); text(width < NARROW ? s.split(' · ').join('\n') : s, width / 2, y); }
+  };
+  cap('85 organisations were asked', 0.02, 0.4);
+  cap('about 60 did not reply · each is a star', 0.36, 0.62);
+  cap('25 answered · one answered twice · 26 responses', 0.6, 1.06);
+  textSize(12); fill(143, 138, 148, 200); text('click or press a key to skip', width / 2, height - 30);
+  if (p >= 1) for (const o of osc) o.grow = 1;
+}
+
+function skipIntro() { intro = 1; for (const o of osc) o.grow = 1; }
+
+// 60 dim stars for the organisations that did not reply: there, but silent. Hovering one names it.
+function drawStars() {
+  noStroke();
+  let near = null, best = PARAMS.starHover;
+  hoverStar = null;
+  for (const s of stars) {
+    const x = s.x * width, y = s.y * height;
+    fill(220, 225, 240, s.a); circle(x, y, s.d);
+    const d = dist(mouseX, mouseY, x, y);
+    if (d < best && !panel.over()) { best = d; near = [x, y]; }
+  }
+  hoverStar = near;
+}
+
+// The hovered star's name, drawn last so nothing covers it, on a dark plate so it reads over the labels.
+function drawStarLabel() {
+  if (!hoverStar) return;
+  const [x, y] = hoverStar, s = 'one of about 60 organisations that did not reply';
+  noFill(); stroke(220, 225, 240, 160); strokeWeight(1); circle(x, y, 14); noStroke();
+  textFont('Space Grotesk'); textSize(12);
+  const w = textWidth(s) + 16, right = x > width / 2;
+  const bx = constrain(right ? x - 12 - w : x + 12, 4, width - w - 4);
+  fill(6, 7, 14, 230); rect(bx, y - 12, w, 24, 4);
+  fill(201, 195, 183); textAlign(LEFT, CENTER); text(s, bx + 8, y);
+}
+
+// Deep space, drawn once per window size: a dark gradient with two faint glows. The stars are drawn on top.
 function makeSky() {
   sky = createGraphics(width, height);
   const g = sky.drawingContext;
@@ -311,13 +428,6 @@ function makeSky() {
   };
   glow(width * 0.25, height * 0.35, width * 0.6, 'rgba(40, 34, 80, 0.35)');
   glow(width * 0.85, height * 0.7, width * 0.5, 'rgba(20, 48, 72, 0.3)');
-  sky.noStroke();
-  randomSeed(7);
-  for (let i = 0; i < 59; i++) {
-    sky.fill(220, 225, 240, random(40, 130));
-    sky.circle(random(width), random(height * 0.9), random(0.8, 2.2));
-  }
-  randomSeed();
 }
 
 function windowResized() { resizeCanvas(windowWidth, windowHeight); }
