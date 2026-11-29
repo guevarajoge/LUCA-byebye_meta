@@ -12,11 +12,7 @@ const fs = require('fs');
 // ---- Expected values. Update this block when the piece changes. ----
 const EXPECT = {
   counts: '7/10/4/5',
-  quotes: 13,
-  tags: ['Loss', 'Gain', 'Loss', 'Loss', 'Loss', 'Loss and gain', 'Loss', 'Loss', 'Loss and gain', 'Loss and gain', 'Gain', 'Loss and gain', 'Loss'],
-  // Text that must appear in the quotes, and text that must not (redactions).
-  quoteMustInclude: ['operating in [four countries]'],
-  quoteMustNotMatch: /Belgium|Netherlands|Luxembourg|Finland/,
+  // Since v0.11.0 the 13 quotes live on the second page (checked in check-together.js), not here.
   framingStart: 'The challenge is not simply whether cultural organisations want to leave Meta',
   silence: 'One mark per response. 85 organisations were asked; 26 responses came back, about 60 stayed silent.',
   conclusionsHeading: 'Conclusions',
@@ -43,7 +39,7 @@ async function checkPage(page, url, label, out) {
   await page.goto(url, { waitUntil: 'networkidle0' });
   await page.waitForFunction(() => !document.querySelector('#hold').disabled);
   const text = (sel) => page.$eval(sel, (el) => el.textContent.trim());
-  const position = async () => parseInt(await text('#quote-position'));
+  const pressed = () => page.$eval('#hold', (el) => el.getAttribute('aria-pressed'));
 
   const legend = await page.$$eval('#response-key li', (lis) => lis.map((li) => li.children[1].textContent));
   check(`response counts ${EXPECT.counts}`, legend.join('/') === EXPECT.counts, legend.join('/'));
@@ -52,20 +48,7 @@ async function checkPage(page, url, label, out) {
   check('conclusions hidden before hold', await page.$eval('#conclusions', (el) => el.hidden));
   await page.screenshot({ path: `${out}/${label}-1280-start.png` });
 
-  // Quotes: cycle all with Next, then wrap with Previous.
-  const seen = [];
-  for (let i = 0; i < EXPECT.quotes; i++) {
-    seen.push([await text('#quote-position'), await text('#quote')]);
-    await page.click('#next-quote');
-  }
-  const expectedPositions = EXPECT.tags.map((tag, i) => `${i + 1} / ${EXPECT.quotes} · ${tag}`);
-  const positions = seen.map(([p]) => p);
-  check(`${EXPECT.quotes} quotes with the expected tags`, positions.join('|') === expectedPositions.join('|'), positions.join(', '));
-  check('Next wraps to 1', (await position()) === 1);
-  await page.click('#previous-quote');
-  check(`Previous wraps to ${EXPECT.quotes}`, (await position()) === EXPECT.quotes);
-  const all = seen.map(([, q]) => q).join(' ');
-  check('redactions in place', EXPECT.quoteMustInclude.every((t) => all.includes(t)) && !EXPECT.quoteMustNotMatch.test(all));
+  check('no quotes section on this page (moved to the second page)', !(await page.$('#quote')) && !(await page.$('.quotes')));
 
   // Channels: each button sets its status text, a second click clears it.
   const buttons = await page.$$('#channel-buttons button');
@@ -81,7 +64,6 @@ async function checkPage(page, url, label, out) {
   }
 
   // Mouse hold.
-  const before = await position();
   // Scroll the button into view first: the page is taller than one screen since v0.9.0.
   await page.$eval('#hold', (el) => el.scrollIntoView({ block: 'center' }));
   const box = await (await page.$('#hold')).boundingBox();
@@ -89,27 +71,27 @@ async function checkPage(page, url, label, out) {
   await page.mouse.down();
   await wait(1600);
   await page.screenshot({ path: `${out}/${label}-1280-open.png` });
+  const duringMouse = await pressed();
   await page.mouse.up();
-  const afterMouse = await position();
-  check('mouse hold advances one quote', afterMouse === before % EXPECT.quotes + 1, `${before} → ${afterMouse}`);
+  check('mouse hold holds the button', duringMouse === 'true' && (await pressed()) === 'false', `${duringMouse} → ${await pressed()}`);
   check('conclusions shown after hold', !(await page.$eval('#conclusions', (el) => el.hidden)));
   check('conclusions heading', (await text('#conclusions-heading')) === EXPECT.conclusionsHeading);
   const conc = await page.$$eval('#conclusions .conclusion', (lis) => lis.map((li) => li.textContent));
   check('conclusions match expected numbers', conc.length === EXPECT.conclusions.length && EXPECT.conclusions.every((re, i) => re.test(conc[i])));
   await wait(1200);
-  check('quote stays after release', (await position()) === afterMouse);
+  check('conclusions stay after release', !(await page.$eval('#conclusions', (el) => el.hidden)));
 
   // Keyboard hold.
   await page.focus('#hold');
   await page.keyboard.down('Space');
   await wait(1600);
+  const duringKey = await pressed();
   await page.keyboard.up('Space');
-  const afterKey = await position();
-  check('keyboard hold advances one quote', afterKey === afterMouse % EXPECT.quotes + 1, `${afterMouse} → ${afterKey}`);
+  check('keyboard hold holds the button', duringKey === 'true' && (await pressed()) === 'false', `${duringKey} → ${await pressed()}`);
   await wait(1200);
 
   // Narrow viewport with touch. Switching to isMobile reloads the page, so wait for
-  // the sketch again and read the quote position fresh afterwards.
+  // the sketch again and read the state fresh afterwards.
   await page.setViewport({ width: 360, height: 780, hasTouch: true, isMobile: true });
   await page.waitForFunction(() => !document.querySelector('#hold').disabled);
   await wait(800);
@@ -121,14 +103,13 @@ async function checkPage(page, url, label, out) {
   await page.$eval('#hold', (el) => el.scrollIntoView({ block: 'center' }));
   await wait(300);
   const tb = await (await page.$('#hold')).boundingBox();
-  const beforeTouch = await position();
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: tb.x + 10, y: tb.y + 10 }] });
   await wait(1600);
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: `${out}/${label}-360-open.png` });
+  const duringTouch = await pressed();
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  const afterTouch = await position();
-  check('touch hold advances one quote', afterTouch === beforeTouch % EXPECT.quotes + 1, `${beforeTouch} → ${afterTouch}`);
+  check('touch hold holds the button', duringTouch === 'true' && (await pressed()) === 'false', `${duringTouch} → ${await pressed()}`);
   await (await page.$$('#channel-buttons button'))[0].click();
   await wait(900);
   await page.screenshot({ path: `${out}/${label}-360-channel.png` });

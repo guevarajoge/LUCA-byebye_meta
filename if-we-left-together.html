@@ -7,7 +7,7 @@
   <title>If we left together | Bye Bye Meta</title>
   <meta name="description" content="The 26 survey responses walk from Meta to a local alternative, as loops and sound.">
   <!-- The second page of the piece. The sketch is resonance.js, copied unchanged from experimental/resonance.js. -->
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;700&amp;display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;700&amp;family=IBM+Plex+Serif:ital@1&amp;display=swap">
   <style>
     html, body { margin: 0; height: 100%; overflow: hidden; background: #06070e; color: #f3eddf; font: 15px/1.4 "Space Grotesk", Arial, sans-serif; }
     canvas { display: block; touch-action: none; }
@@ -19,23 +19,30 @@
     .parts a[aria-current="page"] { color: #f3eddf; border-bottom-color: #f3eddf; }
     .bar p a { pointer-events: auto; color: #8f8a94; text-underline-offset: 0.2em; }
     .parts a:focus-visible { outline: 2px solid #f3eddf; outline-offset: 4px; }
-    .bar .kicker { margin: 0.7rem 0 0; }
-    .bar h1 { margin: 0; font-size: 15px; letter-spacing: 0.08em; text-transform: uppercase; }
+    .row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0.25rem 1.5rem; }
+    .parts .kicker { color: #6f6b78; font-size: 12px; }
+    .bar .credit { margin: 0; font-size: 12px; color: #6f6b78; }
+    .bar .credit a { color: #8f8a94; }
+    /* On a phone the credit sits under the titles, smaller; it stays part of the header so the quotes go below it. */
+    @media (max-width: 699px) { .row { display: block; } .bar .credit { margin-top: 4px; font-size: 11px; } }
     .bar p { margin: 2px 0 0; max-width: 46rem; color: #8f8a94; font-size: 13px; }
+    /* The 13 quotes as a list for screen readers (built by resonance.js); the canvas shows them visually. */
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/p5@2.3.4/lib/p5.min.js" defer></script>
   <script src="resonance.js" defer></script>
 </head>
 <body>
-  <header class="bar">
-    <nav class="parts" aria-label="This piece"><a href="leaving-together.html">Would you leave Meta?</a><a href="if-we-left-together.html" aria-current="page">If we left together</a></nav>
-    <p class="kicker">Experimental take</p>
-    <h1>If we left together</h1>
-    <p>Move left and right, or use the arrow keys, to walk from Meta to a local alternative. Hold there to link them. Click for sound, M to mute.</p>
-    <p>85 organisations asked · 26 responses from 25 of them · about 60 did not reply, one star each. Bye Bye Meta survey for cultural workers, 14 Oct–20 Nov 2026, shown anonymously.</p>
-    <p>Sketch after <a href="http://www.generative-gestaltung.de/">Generative Design</a> M.2.3 and M.2.5 (Lissajous figures) by Benedikt Gross, Hartmut Bohnacker, Julia Laub and Claudius Lazzeroni.</p>
+  <!-- Kept to two short rows: the sketch draws its loss and gain words and the quotes just below this text. -->
+  <header class="bar tag">
+    <div class="row">
+      <nav class="parts" aria-label="This piece"><a href="leaving-together.html">Would you leave Meta?</a><a href="if-we-left-together.html" aria-current="page">If we left together</a><span class="kicker">experimental take</span></nav>
+      <p class="credit">Sketch after <a href="http://www.generative-gestaltung.de/">Generative Design</a> M.2.3 and M.2.5 by Benedikt Gross, Hartmut Bohnacker, Julia Laub and Claudius Lazzeroni</p>
+    </div>
+    <h1 class="visually-hidden">If we left together</h1>
+    <p>Slide from Meta to a local alternative. Hold at the end to join them. Click for sound · M mute · O replay the opening.</p>
   </header>
-  <p class="visually-hidden">The sketch opens with the 85 organisations that were asked: about 60 did not reply and become stars, 25 answered, one of them twice, giving 26 responses that gather at Meta. Walking right, the 4 already looking into it leave first, then the 7 who said yes, then the 10 who would leave if enough others did. The 5 who said no stay at Meta. 21 arrive at a local alternative, which doesn't exist yet: today, 6 use Mastodon and 1 uses Bluesky.</p>
+  <p class="visually-hidden">The sketch opens with the 85 organisations that were asked: about 60 did not reply and become stars, 25 answered, one of them twice, giving 26 responses that gather at Meta. Walking right, the 4 already looking into it leave first, then the 7 who said yes, then the 10 who would leave if enough others did. The 5 who said no stay at Meta. 21 arrive at a local alternative, which doesn't exist yet: today, 6 use Mastodon and 1 uses Bluesky. Along the way, 13 survey quotes appear one at a time, about what organisations would lose or gain; they are also listed below.</p>
 </body>
 </html>

@@ -34,6 +34,8 @@ const ok = (cond, msg) => { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!
   let page = await open(1280, 800, false, true);
   const dots = () => page.evaluate(() => ({ p: intro, n: new Set(osc.map(o => Math.round(o.ix) + ',' + Math.round(o.iy))).size, stars: stars.length }));
   ok(await page.evaluate(() => intro < 1), 'opening plays on load');
+  ok(await page.evaluate(() => { const li = [...document.querySelectorAll('ul.sr-only li')]; return li.length === 13 && li.every(l => l.textContent.length > 20); }),
+    'the 13 quotes are in the page as a list for screen readers');
   await page.waitForFunction('intro > 0.3', { polling: 50 });
   let d = await dots();
   ok(d.stars === 60 && d.n === 25 && d.p < 0.5, `before the split: 60 stars and 25 dots (got ${d.stars} and ${d.n} at ${d.p.toFixed(2)})`);

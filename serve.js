@@ -25,6 +25,7 @@ const publicFiles = new Map([
 // The raw survey exports live in the project root and stay unreachable.
 const sketchDir = path.join(__dirname, 'experimental');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' };
+const PORT = Number(process.env.PORT) || 8080; // PORT=8081 node serve.js runs a second copy alongside
 
 // Live reload for experimental/: pages there get a tiny script that reloads them when a file in the folder changes.
 const listeners = new Set();
@@ -69,6 +70,6 @@ http.createServer((request, response) => {
     if (live && contentType === 'text/html') content = content.toString().replace('</body>', `${reloadScript}\n</body>`);
     response.writeHead(200, { 'Content-Type': `${contentType}; charset=utf-8`, 'Cache-Control': 'no-store' }).end(content);
   });
-}).listen(8080, 'localhost', () => {
-  process.stdout.write('Bye Bye Meta is running at http://localhost:8080 (live reload in /experimental/)\n');
+}).listen(PORT, 'localhost', () => {
+  process.stdout.write(`Bye Bye Meta is running at http://localhost:${PORT} (live reload in /experimental/)\n`);
 });

@@ -31,6 +31,10 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   await page.waitForFunction('typeof osc !== "undefined" && osc.length === 26', { timeout: 15000 });
   const nav2 = await page.$$eval('.parts a', as => as.map(a => [a.textContent, a.getAttribute('aria-current')]));
   ok(nav2.length === 2 && nav2[1][1] === 'page' && nav2[0][1] === null, 'page 2: same titles, the second marked current');
+  // The 13 quotes moved here in v0.11.0: a list for screen readers, with the redactions in place.
+  const qs = await page.$$eval('ul.sr-only li', (lis) => lis.map((li) => li.textContent));
+  ok(qs.length === 13, `page 2: 13 quotes listed for screen readers (got ${qs.length})`);
+  ok(qs.join(' ').includes('[four countries]') && !/Belgium|Netherlands|Luxembourg|Finland/.test(qs.join(' ')), 'page 2: redactions in place');
   const full = await page.evaluate(() => { const c = document.querySelector('canvas'); return c.clientWidth === innerWidth && c.clientHeight === innerHeight; });
   ok(full, 'page 2: the sketch fills the window');
   await page.screenshot({ path: `${shots}/${label}-page2-1280.png` });

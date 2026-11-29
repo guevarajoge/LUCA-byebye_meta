@@ -7,5 +7,4 @@ canvas { display: block; touch-action: none; }
 .nav { position: fixed; right: 18px; top: 14px; font-size: 13px; }
 .nav a { color: #8f8a94; margin-left: 10px; text-underline-offset: 0.25em; }
 .nav a[aria-current] { color: #ff9e78; }
-/* The source line is hidden on phones; the opening captions carry the same numbers there. */
-@media (max-width: 600px) { .tag .source { display: none; } }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
