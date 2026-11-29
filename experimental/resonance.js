@@ -16,6 +16,9 @@
 //   fade as you walk away; gains brighten with the light. Never tied to a figure or an answer group.
 // - Holding at the alternative: joining. The 21 close up into one tight band, still in their own colours,
 //   thin lines link them, the light grows and their hum swells. Let go and they drift apart again.
+// - Quotes: the 13 survey quotes, one approved sentence each, surface one at a time along the walk by their
+//   published tag (losses near Meta, loss and gain in the middle, gains near the alternative). Pole words with a
+//   dotted underline show the quotes behind them. Never tied to a figure or an answer group.
 // - Light around the alternative: grows with how many of the 21 have arrived there. The space changes for
 //   those who answered; the silent stay as they were.
 // - Opening (funnel): 85 points = every organisation asked. 60 drift out to become stars, 25 gather at Meta.
@@ -32,6 +35,31 @@ const ANSWERS = [
 // The group's poster ("The Meta exit"): what leaving could cost and what it could bring. Words only, no counts.
 const LOSSES = ['audience & reach', 'ticket sales', 'contact with artists and partners', 'built online community'];
 const GAINS = ['more independence', 'more control over communication', 'less money/time spent on ads', 'a more ethical or transparent platform'];
+// The 13 permission-cleared survey quotes, one approved sentence each (user, 29 Nov), exactly as written;
+// "…" marks where the rest was cut. Tags as published in the piece. Never tied to a figure or answer group.
+const QUOTES = [
+  { n: 1, tag: 'loss', text: "I think it would be a shame to lose the audience we've built up; if we no longer have those social media platforms, I wouldn't know how to build a new, loyal audience." },
+  { n: 2, tag: 'gain', text: "If Facebook and Instagram disappeared tomorrow, we could create a new way to connect to each other, we would save time not trying to have visivility. …" },
+  { n: 3, tag: 'loss', text: "As communicators, we need to be where people are. …" },
+  { n: 4, tag: 'loss', text: "As an organisation operating in [four countries], it would be difficult for us to only use a platform that was local, considering the platforms the artists and partners we collaborate with use as well as our audiences. …" },
+  { n: 5, tag: 'loss', text: "It bothers me that partners or similar institutions still rely on Meta, even more so: boosted their activity on its channels." },
+  { n: 6, tag: 'both', text: "Lose: a lot of audience we built during the last years. …" },
+  { n: 7, tag: 'loss', text: "We are staying on Instagram because we want to remain a voice for inclusion and connection, reaching people in our community who may not find us through other channels. …" },
+  { n: 8, tag: 'loss', text: "Si plus Fb ou Ig : perte audience, perte partenaires et contact." },
+  { n: 9, tag: 'both', text: "Lose: Reaching new audiences, speaking to younger audiences, a direct link to our international community of artists/partners/pros, general image of the organisation, a visibility for artists internationally (+for partners), a visibility for our photos and videos / Gain: more staff time for other communication actions that could be redirected to local communities, closer alignment with our values" },
+  { n: 10, tag: 'both', text: "We would lose one of our most crucial communication channels … But we would also gain independence from a corporation with which we strongly disagree with regarding our core values (local, durable, ethical). …" },
+  { n: 11, tag: 'gain', text: "J'aime encore travailler sur des supports web, pour du montage par ex. …" },
+  { n: 12, tag: 'both', text: "We would gain more integrity and maybe lost some visibility for our events like launching books, but not so much for our daily frequentation (printing slots)" },
+  { n: 13, tag: 'loss', text: "In the end the only reason why we stayed on Instagram/Facebook is the artist's visibility. …" }
+];
+// The quotes behind each pole word (approved by the user, 29 Nov). "ticket sales": no quote mentions it.
+const WORD_QUOTES = {
+  'audience & reach': [1, 3], 'ticket sales': [], 'contact with artists and partners': [4, 8, 13],
+  'built online community': [7, 6], 'more independence': [10], 'more control over communication': [11],
+  'less money/time spent on ads': [2], 'a more ethical or transparent platform': [12]
+};
+// Where each tag lives along the walk: losses near Meta, "loss and gain" in the middle, gains near the alternative.
+const QUOTE_ZONES = { loss: [0, 0.38], both: [0.38, 0.68], gain: [0.68, 1.01] };
 const STOPS = [0, 0.25, 0.5, 0.75, 1];
 const STOP_NAMES = ['META', 'already looking into it', 'yes', 'maybe, if enough others did', 'A LOCAL ALTERNATIVE?'];
 // META is an icy white. The three leaving groups sit apart on the colour wheel (amber, sea-green, violet),
@@ -77,6 +105,8 @@ const PARAMS = {
   bloom: 0.5,       // how much the space brightens around the alternative as the 21 arrive (0 = off)
   bloomSize: 0.55,  // size of that light, as a share of the window width
   poles: 0.7,       // brightness of the loss and gain words (0 = hidden)
+  quotes: 0.85,     // brightness of the quotes along the walk (0 = hidden)
+  quoteSpeed: 0.33, // seconds per word a quote stays (at least 6 s)
   starHover: 12     // px: how close the pointer must come to a star to name it
 };
 const SPECS = {
@@ -87,10 +117,11 @@ const SPECS = {
   joinSpeed: [0.005, 0.1, 0.005], joinBand: [0.02, 0.6, 0.01], joinSwell: [0, 4, 0.1],
   pointer: [6, 40, 1], volume: [0, 1, 0.05], base: [55, 330, 1], detune: [0, 200, 5],
   introTime: [2, 20, 0.5], cluster: [0.05, 0.4, 0.01], starHover: [4, 30, 1], splitKick: [0, 3, 0.1],
-  bloom: [0, 1, 0.05], bloomSize: [0.2, 1, 0.05], poles: [0, 1, 0.05]
+  bloom: [0, 1, 0.05], bloomSize: [0.2, 1, 0.05], poles: [0, 1, 0.05], quotes: [0, 1, 0.05], quoteSpeed: [0.1, 1, 0.01]
 };
 
 let osc = [], tune = 0, tuneTarget = 0, metaC, altC, R, Ractive, panel, sky;
+let quoteNow = null, quoteFrom = 0, quoteFade = 0, poleHits = [], poleHover = null; // quotes along the walk
 let joined = 0; // 0..1: how far the 21 have drawn together while held at the alternative
 let bloom = 0; // 0..1, follows how many of the 21 have arrived at the alternative
 let stars = [], hoverStar = null, intro = 0, introStart = null; // intro: 0..1 through the opening funnel, 1 = done
@@ -98,6 +129,11 @@ let audio = null, muted = false, showFps = false;
 const NARROW = 700; // below this width only the stop under the pointer gets its name
 
 function setup() {
+  // The quotes also live in the page as a list for screen readers (the canvas is not readable).
+  const list = document.createElement('ul');
+  list.className = 'sr-only'; list.setAttribute('aria-label', 'Quotes from the survey');
+  for (const q of QUOTES) list.append(Object.assign(document.createElement('li'), { textContent: q.text }));
+  document.body.append(list);
   createCanvas(windowWidth, windowHeight);
   metaC = createVector(0, 0); altC = createVector(0, 0);
   panel = tunePanel(PARAMS, SPECS);
@@ -212,6 +248,7 @@ function draw() {
   joined = lerp(joined, holding && atAlt ? 1 : 0, min(1, PARAMS.joinSpeed * deltaTime / 16.7));
   if (joined > 0.02) drawLinks();
   drawPoles(way);
+  drawQuote(way);
   drawTrack(way);
   drawStopLabels(way);
   drawStatus(arrived);
@@ -344,7 +381,7 @@ function drawStatus(arrived) {
   // The source, small, for viewers who skip or no longer see the opening. Wide screens only.
   else if (width >= NARROW) { fill(110, 106, 120); text('85 asked · 26 responses · student survey, Oct–Nov 2026, anonymous', width - 18, height - 22); }
   // "click for sound" only near Meta, where the walk starts; it is gone once sound is on.
-  if (!audio && tune * width < lerp(metaC.x, altC.x, 0.15)) { textAlign(CENTER, CENTER); fill(201, 195, 183); text('click for sound', width / 2, metaC.y - Ractive - 28); }
+  if (!audio && tune * width < lerp(metaC.x, altC.x, 0.15)) { textAlign(CENTER, CENTER); fill(201, 195, 183); text('click for sound', width / 2, height - 80); }
 }
 
 // Sound: each person hums two soft sine tones at base × their two speeds, so the hum matches the loop.
@@ -391,26 +428,75 @@ function keyPressed() {
 // (above the alternative). Losses fade as you walk away from Meta; gains brighten with the light.
 // On a narrow screen only the pole nearer the pointer shows, below the stop dots, one item per line.
 function drawPoles(way) {
+  poleHits = []; poleHover = null;
   if (!PARAMS.poles) return;
   const narrow = width < NARROW;
   const pole = (x, title, items, a) => {
     if (a < 0.01) return;
-    const lines = narrow ? items : [items.slice(0, 2).join(' · '), items.slice(2).join(' · ')];
-    const lh = narrow ? 15 : 17;
+    const lines = narrow ? items.map(w => [w]) : [items.slice(0, 2), items.slice(2)];
+    const lh = narrow ? 15 : 17, size = narrow ? 11 : 12;
     // Above the figure; on a narrow screen below the stop dots, where there is room.
     let y = narrow ? metaC.y + Ractive + 24 + 92 : metaC.y - Ractive - 16 - (lines.length + 1) * lh - 2;
-    textFont('Space Grotesk'); noStroke(); textAlign(CENTER, TOP);
-    const put = (s, size, col, alpha) => {
-      textSize(size); fill(red(col), green(col), blue(col), 255 * alpha);
-      const half = textWidth(s) / 2 + 12;
-      text(s, constrain(x, half, width - half), y);
-    };
-    put(title.toUpperCase(), 10, color(143, 138, 148), a); y += lh + 2;
-    for (const s of lines) { put(s, narrow ? 11 : 12, color(201, 195, 183), a); y += lh; }
+    textFont('Space Grotesk'); noStroke(); textAlign(LEFT, TOP);
+    textSize(10); const t = title.toUpperCase(), tw = textWidth(t);
+    fill(143, 138, 148, 255 * a); text(t, constrain(x - tw / 2, 12, width - tw - 12), y); y += lh + 2;
+    textSize(size);
+    for (const words of lines) {
+      // Words separated by a centred dot with a fixed gap (spaces at the ends of a string are not measured).
+      const gap = size * 1.3, w = words.reduce((t, wd) => t + textWidth(wd), 0) + gap * (words.length - 1);
+      let cx = constrain(x - w / 2, 12, width - w - 12);
+      words.forEach((word, k) => {
+        const ww = textWidth(word), has = WORD_QUOTES[word].length > 0;
+        const over = has && a > 0.15 && mouseX > cx - 3 && mouseX < cx + ww + 3 && mouseY > y - 3 && mouseY < y + lh;
+        if (over) poleHover = word;
+        if (has) poleHits.push({ word, x: cx + ww / 2, y: y + lh / 2 });
+        // A word with quotes behind it gets a faint dotted underline, brighter when pointed at.
+        fill(over ? color(243, 237, 223) : color(201, 195, 183)); drawingContext.globalAlpha = a;
+        text(word, cx, y);
+        if (has) { fill(201, 195, 183, over ? 200 : 70); for (let d = 0; d < ww; d += 4) rect(cx + d, y + size + 2, 1.5, 1); }
+        drawingContext.globalAlpha = 1;
+        cx += ww;
+        if (k < words.length - 1) { fill(201, 195, 183, 255 * a); textAlign(CENTER, TOP); text('·', cx + gap / 2, y); textAlign(LEFT, TOP); cx += gap; }
+      });
+      y += lh;
+    }
   };
   const loss = PARAMS.poles * lerp(1, 0.25, way), gain = PARAMS.poles * lerp(0.15, 1, bloom);
   if (!narrow || way < 0.5) pole(metaC.x, 'possible losses', LOSSES, loss);
   if (!narrow || way >= 0.5) pole(altC.x, 'possible gains', GAINS, gain);
+}
+
+// Quotes along the walk: one at a time, from the tag that belongs where the pointer is (losses near Meta,
+// "loss and gain" in the middle, gains near the alternative). Pointing at a pole word shows the quote behind
+// it instead. Each stays long enough to read, then fades and the next one comes. Hidden while joining.
+const quoteOrder = { loss: 0, both: 0, gain: 0 };
+function drawQuote(way) {
+  if (!PARAMS.quotes) return;
+  const now = millis() / 1000, zone = Object.keys(QUOTE_ZONES).find(z => way >= QUOTE_ZONES[z][0] && way < QUOTE_ZONES[z][1]);
+  let want = null;
+  if (poleHover) { const ns = WORD_QUOTES[poleHover]; want = QUOTES[ns[floor(now / 6) % ns.length] - 1]; }
+  else if (joined < 0.3 && zone) {
+    const pool = QUOTES.filter(q => q.tag === zone);
+    want = pool[quoteOrder[zone] % pool.length];
+    // The walk's quote has been read long enough: move on to the next of this zone.
+    if (want === quoteNow && now - quoteFrom > max(6, want.text.split(' ').length * PARAMS.quoteSpeed)) {
+      quoteOrder[zone]++; want = pool[quoteOrder[zone] % pool.length];
+      if (want === quoteNow) quoteFrom = now; // only one in this zone: it simply stays
+    }
+  }
+  // Fade the old one out fully before the new one comes in.
+  if (want !== quoteNow) {
+    quoteFade = max(0, quoteFade - deltaTime / 400);
+    if (quoteFade === 0) { quoteNow = want; quoteFrom = now; }
+  } else quoteFade = min(1, quoteFade + deltaTime / 700);
+  if (!quoteNow || quoteFade < 0.01) return;
+  // In the free band at the top centre, between the two poles; on a phone, under the page text.
+  const narrow = width < NARROW, w = narrow ? width - 40 : min(400, width * 0.32);
+  const y = (document.querySelector('.tag')?.getBoundingClientRect().bottom ?? 60) + (narrow ? 24 : 30), size = quoteNow.text.length > 220 ? 12 : 14;
+  textFont('IBM Plex Serif'); textStyle(ITALIC); textSize(size); textLeading(size * 1.45); noStroke(); textAlign(CENTER, TOP);
+  fill(243, 237, 223, 255 * quoteFade * PARAMS.quotes);
+  text('“' + quoteNow.text + '”', width / 2 - w / 2, y, w);
+  textStyle(NORMAL);
 }
 
 // As the 21 arrive at the alternative, the space around it slowly lights up in its three colours.
