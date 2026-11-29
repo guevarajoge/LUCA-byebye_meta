@@ -725,3 +725,39 @@ if (typeof p5 === 'function') {
   });
 }
 
+
+// If we left together: on computers, hovering the invitation (or focusing its button) plays META's hum from the
+// second page: the same two soft tones (110 and 220 Hz) the 26 white loops make before anyone leaves. It fades in and
+// out. Browsers only allow sound after a first click or key press on the page, so until then the hover stays
+// silent. Phones and tablets (no hover) stay silent.
+{
+  const section = document.querySelector('.together');
+  if (section && matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    let hum = null;
+    const fade = (on) => {
+      if (!hum) return;
+      if (on && hum.ac.state !== 'running') hum.ac.resume();
+      hum.out.gain.setTargetAtTime(on ? 0.05 : 0, hum.ac.currentTime, on ? 0.18 : 0.12);
+    };
+    // Unlock on the first click, tap or key anywhere (capture phase, so nothing on the page can block it).
+    // Safari counts only some of these as permission, so listen to all and resume on each until it runs.
+    const start = () => {
+      if (!hum) {
+        const ac = new AudioContext(), out = ac.createGain();
+        out.gain.value = 0; out.connect(ac.destination);
+        for (const hz of [110, 220]) { const o = ac.createOscillator(); o.frequency.value = hz; o.connect(out); o.start(); }
+        hum = { ac, out };
+      }
+      if (hum.ac.state !== 'running') hum.ac.resume();
+      // If that first click was on the section itself, start the hum right away.
+      if (section.matches(':hover') || section.contains(document.activeElement)) fade(true);
+    };
+    for (const type of ['pointerdown', 'mousedown', 'click', 'keydown', 'touchend']) addEventListener(type, start, { capture: true });
+    section.addEventListener('pointerenter', () => fade(true));
+    section.addEventListener('pointerleave', () => fade(false));
+    section.addEventListener('focusin', () => fade(true));
+    section.addEventListener('focusout', () => fade(false));
+    addEventListener('pagehide', () => fade(false));
+    document.addEventListener('visibilitychange', () => fade(!document.hidden && section.matches(':hover')));
+  }
+}
