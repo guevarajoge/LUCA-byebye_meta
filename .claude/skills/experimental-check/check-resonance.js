@@ -38,7 +38,7 @@ const ok = (cond, msg) => { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!
   let d = await dots();
   ok(d.stars === 60 && d.n === 25 && d.p < 0.5, `before the split: 60 stars and 25 dots (got ${d.stars} and ${d.n} at ${d.p.toFixed(2)})`);
   await page.screenshot({ path: `${shots}/intro-ring.png` });
-  await page.waitForFunction('intro > 0.63', { polling: 50 });
+  await page.waitForFunction('intro > 0.69', { polling: 50 });
   d = await dots();
   ok(d.n === 26, `after the split: 26 dots (got ${d.n} at ${d.p.toFixed(2)})`);
   await page.waitForFunction('intro > 0.85', { polling: 50 });
