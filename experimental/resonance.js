@@ -14,6 +14,8 @@
 //   Stars make no sound, and the light at the alternative never touches them.
 // - Possible losses / possible gains: the group's poster words, above Meta and above the alternative. Losses
 //   fade as you walk away; gains brighten with the light. Never tied to a figure or an answer group.
+// - Holding at the alternative: joining. The 21 close up into one tight band, still in their own colours,
+//   thin lines link them, the light grows and their hum swells. Let go and they drift apart again.
 // - Light around the alternative: grows with how many of the 21 have arrived there. The space changes for
 //   those who answered; the silent stay as they were.
 // - Opening (funnel): 85 points = every organisation asked. 60 drift out to become stars, 25 gather at Meta.
@@ -61,8 +63,10 @@ const PARAMS = {
   rainbow: 1,       // 1 = colours run across the rings at the alternative, 0 = each keeps its group colour
   altBoost: 1.8,    // how much stronger the lines are at the alternative
   altWidth: 1.3,    // line width at the alternative, relative
-  linkDist: 0.35,   // hold: link points closer than this share of the radius
   linkAlpha: 40,
+  joinSpeed: 0.02,  // hold at the alternative: how fast the 21 draw together (and drift apart on release)
+  joinBand: 0.12,   // size range of the 21 when fully joined: small = one tight band of colours
+  joinSwell: 1.5,   // how much louder the 21 hum when joined
   pointer: 22,      // size of the moving pointer
   volume: 0.5,      // click once to start the sound, M to mute
   base: 110,        // Hz; a loop hums at base × each of its two speeds
@@ -79,13 +83,15 @@ const SPECS = {
   points: [40, 400, 10], alpha: [10, 255, 5], lineWidth: [0.2, 3, 0.1], glow: [0, 1, 1], glowBlur: [0, 20, 1],
   size: [0.03, 0.2, 0.005], active: [0.1, 0.4, 0.01], dim: [0, 1, 0.05], reach: [0, 0.2, 0.01],
   follow: [0.005, 0.2, 0.005], crowd: [0, 26, 1], sync: [0, 0.2, 0.005], spread: [0, 1, 0.01], band: [0.05, 0.6, 0.01],
-  rainbow: [0, 1, 1], altBoost: [1, 3, 0.1], altWidth: [1, 3, 0.1], linkDist: [0.05, 1, 0.05], linkAlpha: [0, 255, 5],
+  rainbow: [0, 1, 1], altBoost: [1, 3, 0.1], altWidth: [1, 3, 0.1], linkAlpha: [0, 255, 5],
+  joinSpeed: [0.005, 0.1, 0.005], joinBand: [0.02, 0.6, 0.01], joinSwell: [0, 4, 0.1],
   pointer: [6, 40, 1], volume: [0, 1, 0.05], base: [55, 330, 1], detune: [0, 200, 5],
   introTime: [2, 20, 0.5], cluster: [0.05, 0.4, 0.01], starHover: [4, 30, 1], splitKick: [0, 3, 0.1],
   bloom: [0, 1, 0.05], bloomSize: [0.2, 1, 0.05], poles: [0, 1, 0.05]
 };
 
 let osc = [], tune = 0, tuneTarget = 0, metaC, altC, R, Ractive, panel, sky;
+let joined = 0; // 0..1: how far the 21 have drawn together while held at the alternative
 let bloom = 0; // 0..1, follows how many of the 21 have arrived at the alternative
 let stars = [], hoverStar = null, intro = 0, introStart = null; // intro: 0..1 through the opening funnel, 1 = done
 let audio = null, muted = false, showFps = false;
@@ -173,6 +179,7 @@ function draw() {
   if (keyIsDown(LEFT_ARROW)) tuneTarget = max(0, tuneTarget - 0.01 * step);
   tune = lerp(tune, tuneTarget, min(1, 0.05 * step));
   const holding = (mouseIsPressed && !panel.over()) || keyIsDown(' ');
+  // Hold at the alternative and the 21 draw together; let go and they drift back apart.
   // How far along the path the pointer is: 0 at META's stop, 1 at the alternative's.
   const way = constrain(map(tune * width, metaC.x, altC.x, 0, 1), 0, 1);
 
@@ -201,7 +208,9 @@ function draw() {
   for (const o of osc) o.focus = lerp(o.focus, nearestStop(o.s) === here ? 1 : PARAMS.dim, 0.08);
 
   for (const o of osc) drawLoop(o);
-  if (holding) drawLinks();
+  const atAlt = way > 1 - PARAMS.reach && osc.some(o => o.s > 0.97);
+  joined = lerp(joined, holding && atAlt ? 1 : 0, min(1, PARAMS.joinSpeed * deltaTime / 16.7));
+  if (joined > 0.02) drawLinks();
   drawPoles(way);
   drawTrack(way);
   drawStopLabels(way);
@@ -229,7 +238,9 @@ function drawLoop(o) {
   const c = p5.Vector.lerp(metaC, altC, o.s);
   const big = constrain(map(o.focus, PARAMS.dim, 1, 0, 1), 0, 1);
   const sGroup = 1 - PARAMS.band + PARAMS.band * o.kGroup;
-  const size = lerp(lerp(o.sMeta, sGroup, left), o.sAlt ?? 1, toAlt);
+  // Held at the alternative, the 21 close up from a wide spread into one tight band of colours.
+  const sJoined = 1 - PARAMS.joinBand + PARAMS.joinBand * (o.rank ?? 1);
+  const size = lerp(lerp(o.sMeta, sGroup, left), lerp(o.sAlt ?? 1, sJoined, joined), toAlt);
   let r = lerp(R, Ractive, big) * size;
   // Opening: the loop grows out of its dot (o.grow 0..1) while the dot slides into Meta's centre.
   if (o.grow !== undefined && o.grow < 1) { c.set(lerp(o.ix, c.x, o.grow), lerp(o.iy, c.y, o.grow)); r *= o.grow; }
@@ -268,18 +279,15 @@ function drawLoop(o) {
 
 // Hold: arrived loops resonate, linking nearby points across figures (M_2_5_01).
 function drawLinks() {
-  const [fx, fy] = RATIOS[4], pts = [];
-  for (const o of osc) if (o.s > 0.97) {
-    const r = Ractive * o.sAlt;
-    for (let k = 0; k < 24; k++) {
-      const a = (k / 24) * TWO_PI;
-      pts.push([altC.x + sin(a * fy) * r, altC.y + sin(a * fx + o.phase) * r]);
-    }
-  }
-  const md2 = sq(Ractive * PARAMS.linkDist);
-  strokeWeight(0.5); stroke(174, 229, 212, PARAMS.linkAlpha);
-  for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
-    if (sq(pts[i][0] - pts[j][0]) + sq(pts[i][1] - pts[j][1]) < md2) line(pts[i][0], pts[i][1], pts[j][0], pts[j][1]);
+  // Thin rungs between neighbouring rings at 48 points along the loop: the band reads as one woven ribbon.
+  const [fx, fy] = RATIOS[4], K = 48;
+  const ring = osc.filter(o => o.s > 0.97).sort((p, q) => p.rank - q.rank)
+    .map(o => ({ o, r: Ractive * lerp(o.sAlt, 1 - PARAMS.joinBand + PARAMS.joinBand * o.rank, joined) }));
+  const at = ({ o, r }, a) => [altC.x + sin(a * fy) * r, altC.y + sin(a * fx + o.phase) * r];
+  strokeWeight(0.6); stroke(174, 229, 212, PARAMS.linkAlpha * joined * 2);
+  for (let k = 0; k < K; k++) {
+    const a = (k / K) * TWO_PI;
+    for (let i = 1; i < ring.length; i++) { const [x1, y1] = at(ring[i - 1], a), [x2, y2] = at(ring[i], a); line(x1, y1, x2, y2); }
   }
 }
 
@@ -317,7 +325,7 @@ function drawStopLabels(way) {
     if (i === 3 && n === 0 && way > 0.6) note = `waits until ${PARAMS.crowd} others have left`;
     const lines = [[STOP_NAMES[i], near ? 15 : 12, near, 0], [note, 12, false, 20]];
     // The alternative does not exist yet: say so, with today's counts (same wording as the live piece).
-    if (i === 4) lines.push(["doesn't exist yet · today: Mastodon 6 · Bluesky 1", 12, false, 64]);
+    if (i === 4 && near) lines.push(["doesn't exist yet · today: Mastodon 6 · Bluesky 1", 12, false, 64]);
     for (const [s, size, bold, dy] of lines) {
       textSize(size); textStyle(bold ? BOLD : NORMAL);
       fill(dy === 0 ? (near ? color(230, 225, 215) : color(120, 117, 130)) : color(143, 138, 148));
@@ -331,8 +339,12 @@ function drawStopLabels(way) {
 function drawStatus(arrived) {
   textFont('Space Grotesk'); textSize(12); noStroke(); fill(143, 138, 148); textAlign(LEFT, CENTER);
   text(`${arrived} of 26 arrived · ~60 did not reply and make no sound`, 18, height - 22);
-  if (showFps) { textAlign(RIGHT, CENTER); text(`${frameRate().toFixed(0)} fps`, width - 18, height - 22); }
-  if (!audio) { textAlign(CENTER, CENTER); fill(201, 195, 183); text('click for sound', width / 2, metaC.y - Ractive - 28); }
+  textAlign(RIGHT, CENTER);
+  if (showFps) text(`${frameRate().toFixed(0)} fps`, width - 18, height - 22);
+  // The source, small, for viewers who skip or no longer see the opening. Wide screens only.
+  else if (width >= NARROW) { fill(110, 106, 120); text('85 asked · 26 responses · student survey, Oct–Nov 2026, anonymous', width - 18, height - 22); }
+  // "click for sound" only near Meta, where the walk starts; it is gone once sound is on.
+  if (!audio && tune * width < lerp(metaC.x, altC.x, 0.15)) { textAlign(CENTER, CENTER); fill(201, 195, 183); text('click for sound', width / 2, metaC.y - Ractive - 28); }
 }
 
 // Sound: each person hums two soft sine tones at base × their two speeds, so the hum matches the loop.
@@ -357,7 +369,7 @@ function sound() {
   audio.master.gain.setTargetAtTime(muted ? 0 : PARAMS.volume * 0.5, now, 0.1);
   osc.forEach((o, i) => {
     const cents = o.off * PARAMS.detune * Math.sin(o.own);
-    const gain = o.focus / osc.length * 2;
+    const gain = o.focus / osc.length * 2 * (o.s > 0.97 ? 1 + PARAMS.joinSwell * joined : 1);
     audio.voices[i].forEach(({ v, g }, j) => {
       v.frequency.setTargetAtTime(PARAMS.base * (j ? o.fy : o.fx), now, 0.05);
       v.detune.setTargetAtTime(j ? -cents : cents, now, 0.05);
@@ -410,7 +422,7 @@ function drawBloom() {
   MIX.forEach((hex, i) => {
     const a = -HALF_PI + i * TWO_PI / 3, x = altC.x + cos(a) * r * 0.12, y = altC.y + sin(a) * r * 0.12;
     const c = color(hex), grd = g.createRadialGradient(x, y, 0, x, y, r);
-    grd.addColorStop(0, `rgba(${red(c)},${green(c)},${blue(c)},${0.16 * PARAMS.bloom * bloom})`);
+    grd.addColorStop(0, `rgba(${red(c)},${green(c)},${blue(c)},${0.16 * PARAMS.bloom * bloom * (1 + joined)})`);
     grd.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = grd; g.fillRect(0, 0, width, height);
   });
