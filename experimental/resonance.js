@@ -38,6 +38,8 @@ const PARAMS = {
   follow: 0.04,     // how fast a group walks
   crowd: 11,        // how many must have left before "maybe" follows
   sync: 0.03,       // how fast loops fall into step
+  spread: 0.04,     // how far out of step loops drift on the way (small = parallel lines you can count)
+  band: 0.25,       // size range within a group at its stop: small = a ribbon of parallel lines, like META
   rainbow: 1,       // 1 = colours run across the rings at the alternative, 0 = each keeps its group colour
   altBoost: 1.8,    // how much stronger the lines are at the alternative
   altWidth: 1.3,    // line width at the alternative, relative
@@ -51,7 +53,7 @@ const PARAMS = {
 const SPECS = {
   points: [40, 400, 10], alpha: [10, 255, 5], lineWidth: [0.2, 3, 0.1], glow: [0, 1, 1], glowBlur: [0, 20, 1],
   size: [0.03, 0.2, 0.005], active: [0.1, 0.4, 0.01], dim: [0, 1, 0.05], reach: [0, 0.2, 0.01],
-  follow: [0.005, 0.2, 0.005], crowd: [0, 26, 1], sync: [0, 0.2, 0.005],
+  follow: [0.005, 0.2, 0.005], crowd: [0, 26, 1], sync: [0, 0.2, 0.005], spread: [0, 1, 0.01], band: [0.05, 0.6, 0.01],
   rainbow: [0, 1, 1], altBoost: [1, 3, 0.1], altWidth: [1, 3, 0.1], linkDist: [0.05, 1, 0.05], linkAlpha: [0, 255, 5],
   pointer: [6, 40, 1], volume: [0, 1, 0.05], base: [55, 330, 1], detune: [0, 200, 5]
 };
@@ -65,20 +67,20 @@ function setup() {
   metaC = createVector(0, 0); altC = createVector(0, 0);
   panel = tunePanel(PARAMS, SPECS);
   // Sizes are evenly spaced so the lines can be counted: across all 26 at META,
-  // and within each group at its own stop.
+  // and within each group at its own stop (a narrow band, so they read as a ribbon of parallel lines).
   let i = 0;
   for (const a of ANSWERS) {
     for (let k = 0; k < a.n; k++) {
       osc.push({ a, s: 0, phase: 0, focus: 1, own: random(TWO_PI),
         sMeta: 0.78 + 0.22 * i / 25,
-        sGroup: 0.45 + 0.55 * k / max(1, a.n - 1),
+        kGroup: k / max(1, a.n - 1), // place within the group, 0..1 (size set by PARAMS.band)
         shade: 0.55 + 0.45 * ((i * 7) % 10) / 9 }); // like Saturn's rings: each line a slightly different brightness
       i++;
     }
   }
   // At the alternative the 21 are mixed, not in bands: ordered by their place within their own group.
   const leavers = osc.filter(o => o.a.stop !== null);
-  leavers.sort((p, q) => (p.sGroup - q.sGroup) || (p.a.n - q.a.n));
+  leavers.sort((p, q) => (p.kGroup - q.kGroup) || (p.a.n - q.a.n));
   leavers.forEach((o, r) => { o.rank = r / (leavers.length - 1); o.sAlt = 0.4 + 0.6 * o.rank; });
 }
 
@@ -117,9 +119,10 @@ function draw() {
     o.s = lerp(o.s, target, PARAMS.follow * deltaTime / 16.7);
     if (abs(o.s - target) < 0.01) o.s = target;
     // In step at META; out of step on the way; back in step at the alternative once enough have arrived.
-    const goal = (o.s > 0.97 && arrived >= PARAMS.crowd) || o.s < 0.03 ? t : t + o.own;
+    const goal = (o.s > 0.97 && arrived >= PARAMS.crowd) || o.s < 0.03 ? t : t + (o.own - PI) * PARAMS.spread;
     o.phase = lerp(o.phase, goal, PARAMS.sync);
-    o.off = abs(atan2(sin(o.phase - t), cos(o.phase - t))) / PI; // 0 = in step, 1 = fully out
+    // 0 = in step, 1 = as far out as the spread allows (drives the wobble you hear)
+    o.off = min(1, abs(atan2(sin(o.phase - t), cos(o.phase - t))) / (PI * max(PARAMS.spread, 0.01)));
   }
 
   // The stop under the pointer is bright, loud and large; the rest dim, quiet and small.
@@ -152,7 +155,8 @@ function drawLoop(o) {
   [o.fx, o.fy] = ratioAt(o.s);
   const c = p5.Vector.lerp(metaC, altC, o.s);
   const big = constrain(map(o.focus, PARAMS.dim, 1, 0, 1), 0, 1);
-  const size = lerp(lerp(o.sMeta, o.sGroup, left), o.sAlt ?? 1, toAlt);
+  const sGroup = 1 - PARAMS.band + PARAMS.band * o.kGroup;
+  const size = lerp(lerp(o.sMeta, sGroup, left), o.sAlt ?? 1, toAlt);
   const r = lerp(R, Ractive, big) * size;
 
   // White at META; the group's colour once it leaves; at the alternative, a colour from the run across the rings.
