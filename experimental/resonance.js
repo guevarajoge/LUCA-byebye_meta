@@ -74,11 +74,12 @@ const RATIOS = [[2, 1], [4, 3], [5, 3], [6, 5], [5, 4]];
 
 // All tunable numbers in one place. Press P on the page for sliders; "Copy values" gives a new block to paste here.
 const PARAMS = {
-  points: 160,      // points per loop
+  points: 110,      // points per loop (fewer = faster)
   alpha: 110,       // line opacity 0-255
   lineWidth: 0.8,
   glow: 1,          // 1 = overlapping lines add up to light on the way, 0 = plain
-  glowBlur: 6,      // soft glow around the lines (0 = off; costs frame rate)
+  glowBlur: 0,      // blurred glow around the lines (0 = off; very costly, use halo instead)
+  halo: 5,          // cheap soft glow: a wide faint stroke under each line, this many times wider (0 = off)
   size: 0.08,       // figures away from the pointer, as a share of the window width
   active: 0.26,     // figures at the pointer's stop, as a share of the window height
   dim: 0.35,        // brightness and loudness of stops away from the pointer
@@ -100,6 +101,7 @@ const PARAMS = {
   base: 110,        // Hz; a loop hums at base × each of its two speeds
   detune: 40,       // cents of wobble when a loop is out of step
   introTime: 15,    // seconds for the opening funnel (click or any key skips it)
+  textScale: 1.2,   // size of all words on the canvas (1 = the original sizes)
   uiFadeTime: 3,    // seconds for the words and track to fade in after the opening
   cluster: 0.16,    // size of the opening cluster of 85, as a share of the smaller window side
   splitKick: 0.8,   // how far past their places the two halves of the split spring (in ring slots)
@@ -111,23 +113,25 @@ const PARAMS = {
   starHover: 12     // px: how close the pointer must come to a star to name it
 };
 const SPECS = {
-  points: [40, 400, 10], alpha: [10, 255, 5], lineWidth: [0.2, 3, 0.1], glow: [0, 1, 1], glowBlur: [0, 20, 1],
+  points: [40, 400, 10], alpha: [10, 255, 5], lineWidth: [0.2, 3, 0.1], glow: [0, 1, 1], glowBlur: [0, 20, 1], halo: [0, 12, 0.5],
   size: [0.03, 0.2, 0.005], active: [0.1, 0.4, 0.01], dim: [0, 1, 0.05], reach: [0, 0.2, 0.01],
   follow: [0.005, 0.2, 0.005], crowd: [0, 26, 1], sync: [0, 0.2, 0.005], spread: [0, 1, 0.01], band: [0.05, 0.6, 0.01],
   rainbow: [0, 1, 1], altBoost: [1, 3, 0.1], altWidth: [1, 3, 0.1], linkAlpha: [0, 255, 5],
   joinSpeed: [0.005, 0.1, 0.005], joinBand: [0.02, 0.6, 0.01], joinSwell: [0, 4, 0.1],
   pointer: [6, 40, 1], volume: [0, 1, 0.05], base: [55, 330, 1], detune: [0, 200, 5],
-  introTime: [2, 20, 0.5], uiFadeTime: [0, 8, 0.5], cluster: [0.05, 0.4, 0.01], starHover: [4, 30, 1], splitKick: [0, 3, 0.1],
+  introTime: [2, 20, 0.5], uiFadeTime: [0, 8, 0.5], textScale: [0.8, 1.8, 0.05], cluster: [0.05, 0.4, 0.01], starHover: [4, 30, 1], splitKick: [0, 3, 0.1],
   bloom: [0, 1, 0.05], bloomSize: [0.2, 1, 0.05], poles: [0, 1, 0.05], quotes: [0, 1, 0.05], quoteSpeed: [0.1, 1, 0.01]
 };
 
 let osc = [], tune = 0, tuneTarget = 0, metaC, altC, R, Ractive, panel, sky;
 let quoteNow = null, quoteFrom = 0, quoteFade = 0, poleHits = [], poleHover = null; // quotes along the walk
+let slowFor = 0; // ms spent below 25 fps
 let uiIn = 0; // 0..1: the words and track fading in after the opening
 let joined = 0; // 0..1: how far the 21 have drawn together while held at the alternative
 let bloom = 0; // 0..1, follows how many of the 21 have arrived at the alternative
 let stars = [], hoverStar = null, intro = 0, introStart = null; // intro: 0..1 through the opening funnel, 1 = done
 let audio = null, muted = false, showFps = false;
+const T = (n) => n * PARAMS.textScale; // scales a font size or a text spacing
 const NARROW = 700; // below this width only the stop under the pointer gets its name
 
 function setup() {
@@ -136,6 +140,7 @@ function setup() {
   list.className = 'sr-only'; list.setAttribute('aria-label', 'Quotes from the survey');
   for (const q of QUOTES) list.append(Object.assign(document.createElement('li'), { textContent: q.text }));
   document.body.append(list);
+  pixelDensity(1); // normal resolution even on sharp screens: about 4x fewer pixels, hardly visible on soft lines
   createCanvas(windowWidth, windowHeight);
   metaC = createVector(0, 0); altC = createVector(0, 0);
   panel = tunePanel(PARAMS, SPECS);
@@ -224,7 +229,8 @@ function draw() {
   const othersLeft = osc.filter(o => o.a.key !== 'maybe' && o.s > 0.1).length;
   const arrived = osc.filter(o => o.s > 0.97).length;
   bloom = lerp(bloom, arrived / 21, min(1, 0.02 * deltaTime / 16.7));
-  const t = frameCount * 0.01;
+  // Motion runs on the clock, not on frames, so a slow machine shows the same speed (0.6 per second = the old 0.01 per frame at 60 fps).
+  const t = millis() * 0.0006, step60 = min(4, deltaTime / 16.7);
   for (const o of osc) {
     let target = 0;
     if (o.a.stop !== null && way > o.a.stop - PARAMS.reach) target = o.a.stop;
@@ -234,14 +240,14 @@ function draw() {
     if (abs(o.s - target) < 0.01) o.s = target;
     // In step at META; out of step on the way; back in step at the alternative once enough have arrived.
     const goal = (o.s > 0.97 && arrived >= PARAMS.crowd) || o.s < 0.03 ? t : t + (o.own - PI) * PARAMS.spread;
-    o.phase = lerp(o.phase, goal, PARAMS.sync);
+    o.phase = lerp(o.phase, goal, min(1, PARAMS.sync * step60));
     // 0 = in step, 1 = as far out as the spread allows (drives the wobble you hear)
     o.off = min(1, abs(atan2(sin(o.phase - t), cos(o.phase - t))) / (PI * max(PARAMS.spread, 0.01)));
   }
 
   // The stop under the pointer is bright, loud and large; the rest dim, quiet and small.
   const here = nearestStop(way);
-  for (const o of osc) o.focus = lerp(o.focus, nearestStop(o.s) === here ? 1 : PARAMS.dim, 0.08);
+  for (const o of osc) o.focus = lerp(o.focus, nearestStop(o.s) === here ? 1 : PARAMS.dim, min(1, 0.08 * step60));
 
   for (const o of osc) drawLoop(o);
   const atAlt = way > 1 - PARAMS.reach && osc.some(o => o.s > 0.97);
@@ -258,6 +264,9 @@ function draw() {
   drawStarLabel();
   drawingContext.globalAlpha = 1;
   sound();
+  // Safety net for slow machines: after a few seconds below 25 frames a second, switch the halo off.
+  slowFor = frameRate() < 25 ? slowFor + deltaTime : 0;
+  if (slowFor > 4000 && PARAMS.halo) { PARAMS.halo = 0; console.log('Resonance: slow machine, halo switched off'); }
 }
 
 function nearestStop(v) { return STOPS.reduce((b, s) => abs(s - v) < abs(b - v) ? s : b, 0); }
@@ -314,6 +323,11 @@ function drawLoop(o) {
     const x = c.x + Math.sin(a * o.fy) * r, y = c.y + Math.sin(a * o.fx + o.phase) * r;
     k ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
   }
+  // Cheap glow: the same path once more, wide and faint, underneath.
+  // Only the group at the pointer's stop gets it; the dimmed groups would barely show it.
+  if (PARAMS.halo && o.focus > 0.8) {
+    ctx.save(); ctx.lineWidth *= PARAMS.halo; ctx.globalAlpha = 0.12 * o.focus; ctx.stroke(); ctx.restore();
+  }
   ctx.stroke();
   ctx.restore();
 }
@@ -325,11 +339,15 @@ function drawLinks() {
   const ring = osc.filter(o => o.s > 0.97).sort((p, q) => p.rank - q.rank)
     .map(o => ({ o, r: Ractive * lerp(o.sAlt, 1 - PARAMS.joinBand + PARAMS.joinBand * o.rank, joined) }));
   const at = ({ o, r }, a) => [altC.x + sin(a * fy) * r, altC.y + sin(a * fx + o.phase) * r];
-  strokeWeight(0.6); stroke(174, 229, 212, PARAMS.linkAlpha * joined * 2);
+  // All rungs as one path, stroked once (much faster than one line() per rung).
+  const ctx = drawingContext;
+  ctx.save(); ctx.lineWidth = 0.6; ctx.strokeStyle = `rgba(174,229,212,${min(1, PARAMS.linkAlpha * joined * 2 / 255)})`;
+  ctx.beginPath();
   for (let k = 0; k < K; k++) {
     const a = (k / K) * TWO_PI;
-    for (let i = 1; i < ring.length; i++) { const [x1, y1] = at(ring[i - 1], a), [x2, y2] = at(ring[i], a); line(x1, y1, x2, y2); }
+    for (let i = 1; i < ring.length; i++) { const [x1, y1] = at(ring[i - 1], a), [x2, y2] = at(ring[i], a); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); }
   }
+  ctx.stroke(); ctx.restore();
 }
 
 // The track runs from META's stop to the alternative's, with a tick under each stop. The pointer is white at
@@ -357,16 +375,16 @@ function drawStopLabels(way) {
   textFont('Space Grotesk'); noStroke(); textAlign(CENTER, TOP);
   STOPS.forEach((v, i) => {
     const x = lerp(metaC.x, altC.x, v);
-    if (STOP_COLS[i]) { fill(STOP_COLS[i]); circle(x, y + 48, 12); } else mixDot(x, y + 48, 14);
+    if (STOP_COLS[i]) { fill(STOP_COLS[i]); circle(x, y + T(48), 12); } else mixDot(x, y + T(48), 14);
     const near = nearestStop(way) === v;
     if (width < NARROW && !near) return;
     const n = osc.filter(o => abs(o.s - v) < 0.06).length;
     let note = `${n} here`;
     if (i === 0 && n === 5) note = '5 here · the "no"s stay';
     if (i === 3 && n === 0 && way > 0.6) note = `waits until ${PARAMS.crowd} others have left`;
-    const lines = [[STOP_NAMES[i], near ? 15 : 12, near, 0], [note, 12, false, 20]];
+    const lines = [[STOP_NAMES[i], T(near ? 15 : 12), near, 0], [note, T(12), false, T(20)]];
     // The alternative does not exist yet: say so, with today's counts (same wording as the live piece).
-    if (i === 4 && near) lines.push(["doesn't exist yet · today: Mastodon 6 · Bluesky 1", 12, false, 64]);
+    if (i === 4 && near) lines.push(["doesn't exist yet · today: Mastodon 6 · Bluesky 1", T(12), false, T(64)]);
     for (const [s, size, bold, dy] of lines) {
       textSize(size); textStyle(bold ? BOLD : NORMAL);
       fill(dy === 0 ? (near ? color(230, 225, 215) : color(120, 117, 130)) : color(143, 138, 148));
@@ -378,8 +396,8 @@ function drawStopLabels(way) {
 }
 
 function drawStatus(arrived) {
-  textFont('Space Grotesk'); textSize(12); noStroke(); fill(143, 138, 148); textAlign(LEFT, CENTER);
-  text(`${arrived} of 26 arrived · ~60 did not reply and make no sound`, 18, height - 22);
+  textFont('Space Grotesk'); textSize(T(12)); noStroke(); fill(143, 138, 148); textAlign(LEFT, CENTER);
+  text(width < NARROW ? `${arrived} of 26 arrived · ~60 silent` : `${arrived} of 26 arrived · ~60 did not reply and make no sound`, 18, height - 22);
   textAlign(RIGHT, CENTER);
   if (showFps) text(`${frameRate().toFixed(0)} fps`, width - 18, height - 22);
   // The source, small, for viewers who skip or no longer see the opening. Wide screens only.
@@ -438,11 +456,11 @@ function drawPoles(way) {
   const pole = (x, title, items, a) => {
     if (a < 0.01) return;
     const lines = narrow ? items.map(w => [w]) : [items.slice(0, 2), items.slice(2)];
-    const lh = narrow ? 15 : 17, size = narrow ? 11 : 12;
+    const lh = T(narrow ? 15 : 17), size = T(narrow ? 11 : 12);
     // Above the figure; on a narrow screen below the stop dots, where there is room.
-    let y = narrow ? metaC.y + Ractive + 24 + 92 : metaC.y - Ractive - 16 - (lines.length + 1) * lh - 2;
+    let y = narrow ? metaC.y + Ractive + 24 + T(92) : metaC.y - Ractive - 16 - (lines.length + 1) * lh - 2;
     textFont('Space Grotesk'); noStroke(); textAlign(LEFT, TOP);
-    textSize(10); const t = title.toUpperCase(), tw = textWidth(t);
+    textSize(T(10)); const t = title.toUpperCase(), tw = textWidth(t);
     fill(143, 138, 148, 255 * a); text(t, constrain(x - tw / 2, 12, width - tw - 12), y); y += lh + 2;
     textSize(size);
     for (const words of lines) {
@@ -457,7 +475,11 @@ function drawPoles(way) {
         // A word with quotes behind it gets a faint dotted underline, brighter when pointed at.
         fill(over ? color(243, 237, 223) : color(201, 195, 183)); drawingContext.globalAlpha = a * uiIn;
         text(word, cx, y);
-        if (has) { fill(201, 195, 183, over ? 200 : 70); for (let d = 0; d < ww; d += 4) rect(cx + d, y + size + 2, 1.5, 1); }
+        if (has) { // one dotted line per word
+          const g = drawingContext; g.save(); g.setLineDash([1.5, 2.5]); g.lineWidth = 1;
+          g.strokeStyle = `rgba(201,195,183,${(over ? 200 : 70) / 255})`;
+          g.beginPath(); g.moveTo(cx, y + size + 2.5); g.lineTo(cx + ww, y + size + 2.5); g.stroke(); g.restore();
+        }
         drawingContext.globalAlpha = uiIn;
         cx += ww;
         if (k < words.length - 1) { fill(201, 195, 183, 255 * a); textAlign(CENTER, TOP); text('·', cx + gap / 2, y); textAlign(LEFT, TOP); cx += gap; }
@@ -495,8 +517,8 @@ function drawQuote(way) {
   } else quoteFade = min(1, quoteFade + deltaTime / 700);
   if (!quoteNow || quoteFade < 0.01) return;
   // In the free band at the top centre, between the two poles; on a phone, under the page text.
-  const narrow = width < NARROW, w = narrow ? width - 40 : min(400, width * 0.32);
-  const y = (document.querySelector('.tag')?.getBoundingClientRect().bottom ?? 60) + (narrow ? 24 : 30), size = quoteNow.text.length > 220 ? 12 : 14;
+  const narrow = width < NARROW, w = narrow ? width - 40 : min(380, width * 0.29); // fits between the two poles
+  const y = (document.querySelector('.tag')?.getBoundingClientRect().bottom ?? 60) + (narrow ? 24 : 30), size = T(quoteNow.text.length > 220 ? 11 : 14);
   textFont('IBM Plex Serif'); textStyle(ITALIC); textSize(size); textLeading(size * 1.45); noStroke(); textAlign(CENTER, TOP);
   fill(243, 237, 223, 255 * quoteFade * PARAMS.quotes);
   text('“' + quoteNow.text + '”', width / 2 - w / 2, y, w);
@@ -505,18 +527,27 @@ function drawQuote(way) {
 
 // As the 21 arrive at the alternative, the space around it slowly lights up in its three colours.
 // The stars are drawn on top, untouched: the ~60 who did not reply stay out of it.
+let bloomLayer = null, bloomDrawn = -1;
 function drawBloom() {
-  if (bloom < 0.01 || !PARAMS.bloom) return;
-  const g = drawingContext, r = width * PARAMS.bloomSize * lerp(0.6, 1, bloom);
-  g.save(); g.globalCompositeOperation = 'lighter';
-  MIX.forEach((hex, i) => {
-    const a = -HALF_PI + i * TWO_PI / 3, x = altC.x + cos(a) * r * 0.12, y = altC.y + sin(a) * r * 0.12;
-    const c = color(hex), grd = g.createRadialGradient(x, y, 0, x, y, r);
-    grd.addColorStop(0, `rgba(${red(c)},${green(c)},${blue(c)},${0.16 * PARAMS.bloom * bloom * (1 + joined)})`);
-    grd.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = grd; g.fillRect(0, 0, width, height);
-  });
-  g.restore();
+  const level = PARAMS.bloom * bloom * (1 + joined);
+  if (level < 0.005) return;
+  // Painted into its own layer only when it has visibly changed; otherwise the last painting is reused.
+  if (!bloomLayer || bloomLayer.width !== width || bloomLayer.height !== height) {
+    bloomLayer = createGraphics(width, height); bloomLayer.pixelDensity(1); bloomDrawn = -1;
+  }
+  if (abs(level - bloomDrawn) > 0.01) {
+    const g = bloomLayer.drawingContext, r = width * PARAMS.bloomSize * lerp(0.6, 1, bloom);
+    bloomLayer.clear(); g.save(); g.globalCompositeOperation = 'lighter';
+    MIX.forEach((hex, i) => {
+      const a = -HALF_PI + i * TWO_PI / 3, x = altC.x + cos(a) * r * 0.12, y = altC.y + sin(a) * r * 0.12;
+      const c = color(hex), grd = g.createRadialGradient(x, y, 0, x, y, r);
+      grd.addColorStop(0, `rgba(${red(c)},${green(c)},${blue(c)},${0.16 * level})`);
+      grd.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = grd; g.fillRect(0, 0, width, height);
+    });
+    g.restore(); bloomDrawn = level;
+  }
+  blendMode(ADD); image(bloomLayer, 0, 0); blendMode(BLEND);
 }
 
 // The opening funnel (once, about 15 s; click or any key skips; reduced motion skips it):
@@ -560,7 +591,7 @@ function drawIntro() {
   }
   // One short caption at a time, under Meta's place, so the funnel can be read without the page text.
   const y = metaC.y + Ractive + 24;
-  textFont('Space Grotesk'); textAlign(CENTER, TOP); textSize(15);
+  textFont('Space Grotesk'); textAlign(CENTER, TOP); textSize(T(15));
   const cap = (s, a, b) => {
     const v = min(ease(a, a + 0.07), 1 - ease(b - 0.07, b)); // soft in and out, one caption at a time
     // On a narrow screen each part of the caption gets its own line.
@@ -570,7 +601,7 @@ function drawIntro() {
   cap('85 organisations were asked', 0.02, 0.3);
   cap('about 60 did not reply · each is a star', 0.31, 0.63);
   cap('25 answered · one answered twice · 26 responses', 0.64, 0.9);
-  textSize(12); fill(143, 138, 148, 200 * ease(0, 0.05) * (1 - ease(0.92, 1))); text('click or press a key to skip', width / 2, height - 30);
+  textSize(T(12)); fill(143, 138, 148, 200 * ease(0, 0.05) * (1 - ease(0.92, 1))); text('click or press a key to skip', width / 2, height - 30);
   if (p >= 1) skipIntro();
 }
 
@@ -595,16 +626,16 @@ function drawStarLabel() {
   if (!hoverStar) return;
   const [x, y] = hoverStar, s = 'one of about 60 organisations that did not reply';
   noFill(); stroke(220, 225, 240, 160); strokeWeight(1); circle(x, y, 14); noStroke();
-  textFont('Space Grotesk'); textSize(12);
+  textFont('Space Grotesk'); textSize(T(12));
   const w = textWidth(s) + 16, right = x > width / 2;
   const bx = constrain(right ? x - 12 - w : x + 12, 4, width - w - 4);
-  fill(6, 7, 14, 230); rect(bx, y - 12, w, 24, 4);
+  fill(6, 7, 14, 230); rect(bx, y - T(12), w, T(24), 4);
   fill(201, 195, 183); textAlign(LEFT, CENTER); text(s, bx + 8, y);
 }
 
 // Deep space, drawn once per window size: a dark gradient with two faint glows. The stars are drawn on top.
 function makeSky() {
-  sky = createGraphics(width, height);
+  sky = createGraphics(width, height); sky.pixelDensity(1);
   const g = sky.drawingContext;
   sky.background(6, 7, 14);
   const glow = (x, y, r, c) => {
